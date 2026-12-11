@@ -263,6 +263,39 @@ void TXbCPItem::PutQWordAsNumeric(LONGLONG value)
 //----------------------------------------------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------------------------------------------
 DWORD TXbCPItem::GetDWord(void) { return (DWORD)GetLong(); }
+// -----------------------------------------------------------------------------------------------------------------------
+BOOL TXbCPItem::GetUint32NumIfMask( PDWORD p, DWORD mask )
+{
+   if( CheckType( XPP_NUMERIC ) && p )
+   {
+      DWORD n = (DWORD) GetLong();
+      if( ( n & mask ) == n )
+      {
+         p[ 0 ] = n;
+         return TRUE;
+      }
+   }
+   return FALSE;
+}
+BOOL TXbCPItem::GetInt32NumIfMask( PLONG p, LONG mask ) { return GetUint32NumIfMask( (PDWORD) p, (DWORD) mask ); }
+// The 16-bit ones read into a 32-bit local: p points to 2 bytes only.
+BOOL TXbCPItem::GetUint16NumIfMask( PWORD p, WORD mask )
+{
+   DWORD n = 0;
+   if( !p || !GetUint32NumIfMask( &n, (DWORD) mask ) ) { return FALSE; }   // a WORD mask: 0 to 65535 at most
+   p[ 0 ] = (WORD) n;
+   return TRUE;
+}
+BOOL TXbCPItem::GetInt16NumIfMask( PSHORT p, SHORT mask )
+{
+   LONG n = 0;
+   if( !p || !GetInt32NumIfMask( &n ) ) { return FALSE; }
+   if( ( n < -32768 ) || ( n > 32767 ) ) { return FALSE; }                // not a 16-bit value
+   if( ( ( (SHORT) n ) & mask ) != ( (SHORT) n ) ) { return FALSE; }
+   p[ 0 ] = (SHORT) n;
+   return TRUE;
+}
+
 //----------------------------------------------------------------------------------------------------------------------
 WORD TXbCPItem::GetWord(void) { return (WORD)GetLong(); }
 //----------------------------------------------------------------------------------------------------------------------

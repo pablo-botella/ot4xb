@@ -56,7 +56,9 @@ TXbCPItem* TXppParamList::_get_(ULONG n)
 {
    if( ((int) n) < 0 )
    {
-      n = (ULONG) (((int) m_nFormalCount) - ((int) n) );
+      n = (ULONG) (((int) m_nFormalCount) - ((int) n) );   
+      // to-do: review if we sure want a negative index. I never used and is dangerous
+
    }
    if( n >= m_nCapacity )
    {

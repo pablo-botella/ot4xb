@@ -27,6 +27,12 @@
     <Filter Include="argon2">
       <UniqueIdentifier>{64851e0b-3b4a-452f-92ec-5fe4cacee1a3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="kvpack">
+      <UniqueIdentifier>{3b8f2d1e-7c4a-4e9b-a1d6-5f0c8e2b9a47}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="kvrpc">
+      <UniqueIdentifier>{8658c23b-3dd9-4bc3-a660-b916c228e0f3}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="array2dbf.cpp">
@@ -266,6 +272,12 @@
     <ClCompile Include="ot4xb_json.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ot4xb_kvpack.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ot4xb_kvrpc.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ot4xb_register.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -283,6 +295,15 @@
     </ClCompile>
     <ClCompile Include="argon2\opt.c">
       <Filter>argon2</Filter>
+    </ClCompile>
+    <ClCompile Include="kvpack\kvpack.c">
+      <Filter>kvpack</Filter>
+    </ClCompile>
+    <ClCompile Include="kvpack\dyn_buffer.c">
+      <Filter>kvpack</Filter>
+    </ClCompile>
+    <ClCompile Include="kvrpc\kvrpccli.c">
+      <Filter>kvrpc</Filter>
     </ClCompile>
     <ClCompile Include="ot4xb_argon2.cpp">
       <Filter>Source Files</Filter>
@@ -402,6 +423,15 @@
     </ClInclude>
     <ClInclude Include="argon2\argon2.h">
       <Filter>argon2</Filter>
+    </ClInclude>
+    <ClInclude Include="kvpack\kvpack.h">
+      <Filter>kvpack</Filter>
+    </ClInclude>
+    <ClInclude Include="kvpack\dyn_buffer.h">
+      <Filter>kvpack</Filter>
+    </ClInclude>
+    <ClInclude Include="kvrpc\kvrpccli.h">
+      <Filter>kvrpc</Filter>
     </ClInclude>
     <ClInclude Include="ot4xb_base32.h">
       <Filter>Header Files</Filter>

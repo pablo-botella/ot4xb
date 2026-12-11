@@ -51,8 +51,7 @@ if <uVar1> == NIL ;
 /*{{   topic: ot4xb_ch_deprecated_commands
      | category: commands , ot4xb.ch , deprecated
      | note: This commands was created in early versions of ot4xb colected from another old stuff, but causing more noise than benefit.
-        can de dissabled by defining **OT4XB_LEAN_AND_MEAN** before include **ot4xb.ch** }}*/ 
-
+        can de dissabled by defining **OT4XB_LEAN_AND_MEAN** before include **ot4xb.ch**
      | _kw_: commands, ot4xb.ch, deprecated, BYNAME, LEAN_AND_MEAN }}*/
 
 /*{{|xtranslate: BYNAME v [, vN ]   |desc_:  assign the parameters with name v to the object variables with same names  }}*/

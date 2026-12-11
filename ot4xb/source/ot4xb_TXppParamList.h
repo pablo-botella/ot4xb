@@ -162,6 +162,19 @@ class OT4XB_API TXbCPItem : public T_ot4xb_base
        LONGLONG        GetQWord(void);
        /*{{|method_: `DWORD GetDWord( void )` | desc_: GetLong() as a DWORD. }}*/
        DWORD           GetDWord(void);
+       
+       /*{{|method_: `BOOL GetUint32NumIfMask( PDWORD p , DWORD mask );` | desc_: TRUE if a number and fit the mask }}*/
+       BOOL GetUint32NumIfMask( PDWORD p, DWORD mask = 0xFFFFFFFF );
+       /*{{|method_: `BOOL GetInt32NumIfMask( PLONG p , LONG mask );` | desc_: TRUE if a number and fit the mask }}*/ 
+       BOOL GetInt32NumIfMask( PLONG p, LONG mask = -1);
+       /*{{|method_: `BOOL GetUint16NumIfMask( PWORD p , WORD mask );` | desc_: TRUE if a number and fit the mask }}*/
+       BOOL GetUint16NumIfMask( PWORD p, WORD mask = (WORD)  0xFFFF );
+       /*{{|method_: `BOOL GetInt16NumIfMask( PSHORT p , SHORT mask );` | desc_: TRUE if a number and fit the mask }}*/
+       BOOL GetInt16NumIfMask( PSHORT p, SHORT mask = (SHORT) -1 );
+
+
+
+
        /*{{|method_: `WORD GetWord( void )` | desc_: GetLong() as a WORD. }}*/
        WORD            GetWord(void);
        /*{{|method_: `double GetDouble( void )` | desc_: The value as a double; 0 when it is not convertible. }}*/
