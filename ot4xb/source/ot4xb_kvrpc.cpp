@@ -108,7 +108,7 @@ static void cli_get( XppParamList pl )
          case 1:
          {
             xpp[ 0 ]->PutLong( (LONG) c->timeout_ms );
-            if( bSet ) { c->timeout_ms = xpp[ 3 ]->GetQWord(); }
+            if( bSet ) { c->timeout_ms = (long) xpp[ 3 ]->GetLong(); }
             break;
          }
          case 2:

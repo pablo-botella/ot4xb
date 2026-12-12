@@ -25,6 +25,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <limits.h>
 #include <time.h>
 #endif
 
@@ -59,7 +60,18 @@ typedef size_t io_len;
 /* The most one send or recv is asked for: fits an int everywhere. */
 #define IO_CHUNK 0x40000000
 
-
+/* now_ms is a clock in milliseconds that only goes forward, of 64 bits: it
+ * does not wrap. */
+static uint64_t now_ms(void)
+{
+#ifdef _WIN32
+    return (uint64_t)GetTickCount64();
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)(ts.tv_nsec / 1000000L);
+#endif
+}
 
 static int fail(kvrpccli *c, int error, int sys_error)
 {
@@ -67,6 +79,22 @@ static int fail(kvrpccli *c, int error, int sys_error)
     c->sys_error = sys_error;
     return error;
 }
+
+#ifndef _WIN32
+/* poll_ms is what poll is asked to wait for ms: with no limit when negative,
+ * and no more than its int holds, after which whoever waits looks at the
+ * clock again. */
+static int poll_ms(long ms)
+{
+    if (ms < 0)
+        return -1;
+#if LONG_MAX > INT_MAX
+    if (ms > INT_MAX)
+        return INT_MAX;
+#endif
+    return (int)ms;
+}
+#endif
 
 static void drop(kvrpccli *c)
 {
@@ -80,26 +108,25 @@ static void drop(kvrpccli *c)
  * the deadline of the call that began at start. KVRPCCLI_OK, or
  * KVRPCCLI_E_TIMEOUT, or KVRPCCLI_E_IO. A socket in error counts as ready:
  * the operation that follows reports it. */
-static int wait_ready(kvrpccli *c, sock_t s, int writing, ULONGLONG start)
+static int wait_ready(kvrpccli *c, sock_t s, int writing, uint64_t start)
 {
     for (;;) {
         long left = -1;                 /* no limit */
         int n;
         if (c->timeout_ms > 0) {
-            ULONGLONG gone = GetTickCount64() - start;
-            if (gone >= (unsigned long)c->timeout_ms)
+            uint64_t gone = now_ms() - start;
+            if (gone >= (uint64_t)c->timeout_ms)
                 return fail(c, KVRPCCLI_E_TIMEOUT, 0);
-            left = (long)((unsigned long)c->timeout_ms - gone);
+            left = (long)((uint64_t)c->timeout_ms - gone);
         }
 #ifdef _WIN32
         {
-           fd_set fds = { 0 };
-           fd_set efds = { 0 };
-           struct timeval tv = { 0 };
-           FD_ZERO(&fds);
-           FD_ZERO(&efds);
-           FD_SET(s, &fds);
-           FD_SET(s, &efds);           /* a refused connect shows up here */
+            fd_set fds = { 0 }, efds = { 0 };
+            struct timeval tv = { 0 };
+            FD_ZERO(&fds);
+            FD_ZERO(&efds);
+            FD_SET(s, &fds);
+            FD_SET(s, &efds);           /* a refused connect shows up here */
             tv.tv_sec = left / 1000;
             tv.tv_usec = (left % 1000) * 1000;
             n = select(0, writing ? NULL : &fds, writing ? &fds : NULL, &efds, left < 0 ? NULL : &tv);
@@ -112,7 +139,7 @@ static int wait_ready(kvrpccli *c, sock_t s, int writing, ULONGLONG start)
             p.fd = s;
             p.events = (short)(writing ? POLLOUT : POLLIN);
             p.revents = 0;
-            n = poll(&p, 1, left < 0 ? -1 : (int)left);
+            n = poll(&p, 1, poll_ms(left));
             if (n < 0) {
                 if (errno == EINTR)
                     continue;
@@ -141,7 +168,7 @@ static int set_nonblocking(sock_t s)
 
 /* connect_one tries one address. KVRPCCLI_OK with the socket in *out, or the
  * error. */
-static int connect_one(kvrpccli *c, const struct addrinfo *ai, ULONGLONG start, sock_t *out)
+static int connect_one(kvrpccli *c, const struct addrinfo *ai, uint64_t start, sock_t *out)
 {
     sock_t s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
     int rc, err = 0;
@@ -193,7 +220,7 @@ static int connect_one(kvrpccli *c, const struct addrinfo *ai, ULONGLONG start, 
 
 /* connect_to resolves the host and connects to the first of its addresses
  * that answers. */
-static int connect_to(kvrpccli *c, ULONGLONG start)
+static int connect_to(kvrpccli *c, uint64_t start)
 {
     struct addrinfo hints, *list = NULL, *ai;
     sock_t s = SOCK_NONE;
@@ -218,10 +245,10 @@ static int connect_to(kvrpccli *c, ULONGLONG start)
         return rc;
     c->sock = (size_t)s;
     c->connected = 1;
-    return KVRPCCLI_OK;
+    return fail(c, KVRPCCLI_OK, 0);     /* not what an address that did not answer left */
 }
 
-static int send_all(kvrpccli *c, const uint8_t *p, size_t n, ULONGLONG  start)
+static int send_all(kvrpccli *c, const uint8_t *p, size_t n, uint64_t start)
 {
     sock_t s = (sock_t)c->sock;
     while (n > 0) {
@@ -245,7 +272,7 @@ static int send_all(kvrpccli *c, const uint8_t *p, size_t n, ULONGLONG  start)
 
 /* recv_all reads exactly n bytes. The server closing the connection before
  * that is KVRPCCLI_E_IO. */
-static int recv_all(kvrpccli *c, uint8_t *p, size_t n, ULONGLONG  start)
+static int recv_all(kvrpccli *c, uint8_t *p, size_t n, uint64_t start)
 {
     sock_t s = (sock_t)c->sock;
     while (n > 0) {
@@ -268,7 +295,7 @@ static int recv_all(kvrpccli *c, uint8_t *p, size_t n, ULONGLONG  start)
 }
 
 /* exchange is the call itself, over a client already connected. */
-static int exchange(kvrpccli *c, kvp_buffer *io, ULONGLONG start)
+static int exchange(kvrpccli *c, kvp_buffer *io, uint64_t start)
 {
     kvp_message m;
     uint8_t *p;
@@ -343,7 +370,7 @@ int kvrpccli_init(kvrpccli *c, const char *host, unsigned int port)
 int kvrpccli_call(void *transport, kvp_buffer *io)
 {
     kvrpccli *c = (kvrpccli *)transport;
-    ULONGLONG start;
+    uint64_t start;
     int rc;
 
     if (!c)
@@ -353,7 +380,7 @@ int kvrpccli_call(void *transport, kvp_buffer *io)
 
     c->error = KVRPCCLI_OK;
     c->sys_error = 0;
-    start = GetTickCount64();
+    start = now_ms();
     if (!c->connected) {
         rc = connect_to(c, start);
         if (rc != KVRPCCLI_OK) {

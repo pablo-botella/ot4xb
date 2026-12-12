@@ -52,7 +52,7 @@ extern "C" {
 #endif
 
 /* The largest reply accepted when max_size is 0: 1 MB. */
-#define KVRPCCLI_DEFAULT_MAX_SIZE  1048576;
+#define KVRPCCLI_DEFAULT_MAX_SIZE 1048576
 
 typedef enum {
     KVRPCCLI_OK          =  0,
@@ -69,7 +69,7 @@ typedef enum {
  * timeout_ms and max_size may be changed at any time between calls; the rest
  * is read only. */
 typedef struct {
-    LONGLONG timeout_ms;      /* bound of each call, connecting included; 0 = none */
+    long   timeout_ms;      /* bound of each call, connecting included; 0 = none */
     size_t max_size;        /* largest reply accepted, in bytes; 0 = KVRPCCLI_DEFAULT_MAX_SIZE */
     int    error;           /* result of the last call: a kvrpccli_error */
     int    sys_error;       /* the system's code for it (WSAGetLastError, errno), or 0 */

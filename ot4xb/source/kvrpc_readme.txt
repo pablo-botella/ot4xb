@@ -5,19 +5,12 @@ kvrpccli.h, copied from the kvrpccli/c/ folder of its repository:
 
 https://github.com/pablo-botella/kvrpc
 
-The copy was taken on 2026-11-24 from the working copy of the
-repository, before those files were first committed (its only
-commit then was 17984e6, "Initial commit"): there is no tag to
-point at yet. Line endings were converted from LF to CRLF, which
-is this project's convention.
-
-The copy was changed here on 2026-12-02, so it is not the file of
-the repository any more: the clock of a call is GetTickCount64()
-and its values are ULONGLONG (it was GetTickCount(), which wraps),
-timeout_ms is a LONGLONG (it was a long), and the local fd_set,
-timeval and digits are zero-initialised. The repository took the
-same corrections afterwards in portable form (a uint64_t clock;
-timeout_ms is still a long there). Compare before copying again.
+The copy is the one of the working copy of the repository on
+2026-12-11, not yet released (there is no tag to point at). No
+file was modified, except that line endings were converted from LF
+to CRLF, which is this project's convention. When the files change
+in the repository they are copied here again, whole: nothing is
+corrected in this copy.
 
 It needs dyn_buffer.c and dyn_buffer.h of kvpack, which are in the
 kvpack folder (see kvpack_readme.txt); the project compiles it with

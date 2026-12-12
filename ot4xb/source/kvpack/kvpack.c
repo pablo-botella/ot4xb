@@ -685,6 +685,17 @@ int kvp_header(const void *buf, size_t len, kvp_message *m)
     return KVP_OK;
 }
 
+uint16_t kvp_service(const void *message)
+{
+    return message ? rd16((const uint8_t *)message + 6) : 0;
+}
+
+void kvp_set_service(void *message, uint16_t service)
+{
+    if (message)
+        wr16((uint8_t *)message + 6, service);
+}
+
 /* item_at reads the item header at data offset pos and checks it lies
  * inside the data block. */
 static int item_at(const kvp_message *m, size_t pos, kvp_item *it)

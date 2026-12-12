@@ -6,14 +6,17 @@ repository:
 
 https://github.com/pablo-botella/kvpack
 
-The copy corresponds exactly to tag v0.0.5 (commit
-8e21bb4f0fd30dbcfec1ac809157c249773b95c0 of 2026-11-12). Only
-kvpack.c and kvpack.h were taken at first; dyn_buffer.c and
-dyn_buffer.h, of the same tag, were added later because the kvrpc
-client and the server of ot4xb_kvrpc.cpp need them (see kvrpc_readme.txt). The optional
-kvp_arena files and the Harbour wrapper of capi/ are not needed
-here. No file was modified, except that line endings were
-converted from LF to CRLF, which is this project's convention.
+kvpack.c and kvpack.h are the ones of the working copy of the
+repository on 2026-12-11, later than tag v0.0.5 and not yet
+released: they add the service id of a command (kvp_service,
+kvp_set_service, KVP_SERVICE, KVP_NUMBER, KVP_COMMAND).
+dyn_buffer.c and dyn_buffer.h, which the kvrpc client and the
+server of ot4xb_kvrpc.cpp need (see kvrpc_readme.txt), are those
+of tag v0.0.5. The optional kvp_arena files and the Harbour wrapper
+of capi/ are not needed here. No file was modified, except that
+line endings were converted from LF to CRLF, which is this
+project's convention. When the files change in the repository they
+are copied here again, whole.
 
 ---------
 kvpack:

@@ -285,6 +285,18 @@ typedef struct {
  * m->size says how many bytes follow, so a stream reader knows how much to
  * read before calling kvp_parse. Needs KVP_HEADER_SIZE bytes. */
 int kvp_header(const void *buf, size_t len, kvp_message *m);
+/* The command of a call is two numbers of 16 bits: the id of its service in
+ * the high ones, 0 for the service with no id, and the number of the command
+ * in the low ones. A service knows its commands by their number alone; who
+ * serves several services tells them apart by the id and takes it out
+ * before handing the message over. kvp_service reads the id from the header
+ * of a message and kvp_set_service writes it there (the crc32 covers the
+ * data, not the header). Both need KVP_HEADER_SIZE bytes. */
+#define KVP_SERVICE(command)          ((uint16_t)((uint32_t)(command) >> 16))
+#define KVP_NUMBER(command)           ((uint16_t)((uint32_t)(command) & 0xFFFFu))
+#define KVP_COMMAND(service, number)  (((uint32_t)(uint16_t)(service) << 16) | (uint32_t)(uint16_t)(number))
+uint16_t kvp_service(const void *message);
+void kvp_set_service(void *message, uint16_t service);
 /* kvp_parse validates a whole message: header, every item (count, sizes,
  * types) and the crc32. len must be exactly the message length. */
 int kvp_parse(const void *buf, size_t len, kvp_message *m);
