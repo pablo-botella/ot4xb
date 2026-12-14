@@ -1222,6 +1222,7 @@ _XPP_REG_FUN_( FT64_TO_UNIXTIME)
     - `nUnixTime` Numeric - Unix time in seconds.
 
     Returns NIL }}*/
+
 _XPP_REG_FUN_( FT64_FROM_UNIXTIME)
 {
    CON_PLKSTREX plk;
@@ -1232,6 +1233,68 @@ _XPP_REG_FUN_( FT64_FROM_UNIXTIME)
       _conParamUnLockStrEx(&plk);
    }
    _ret(pl);
+}
+/*{{end-function}}*/
+// -----------------------------------------------------------------------------------------------------------------
+/*{{begin-function}}*/
+/*{{function_: ft64_From_UnixTime64
+            | syntax_: `ft64_From_UnixTime64( pft, xUnixTime )`
+            | category: date-time/filetime
+            | _kw_: ft64_From_UnixTime64, Function
+   }}*/
+/*{{|desc: Stores a 64-bit Unix time (seconds since 1970-01-01 UTC) into a FILETIME64 value. Same as
+      ft64_From_UnixTime() without its 32-bit limit: a time before 1970 is negative, and the years 2038 and
+      2106 are no boundary.
+    | params:
+    - `pft` FILETIME64 extended pointer - Destination FILETIME storage.
+    - `xUnixTime` Numeric/Character/Array/Object - Unix time in seconds, in any of the 64-bit integer forms
+      of ot4xb: a Numeric (exact up to 2^53 when it is a floating point number), an 8-byte Character (the
+      QWORD convention), a two-element array {low, high}, or an object with an 8-byte string member Q.
+      Anything else is taken as 0.
+
+    Returns NIL
+
+    |seealso: See also: {{ilink: <function ft64_To_UnixTime64> ft64_To_UnixTime64}}, {{ilink: <function ft64_From_UnixTime> ft64_From_UnixTime}}, {{ilink: <c-function ft64_SetUnixTime64> ft64_SetUnixTime64}}, {{ilink: <slug filetime64> FILETIME64}} }}*/
+_XPP_REG_FUN_( FT64_FROM_UNIXTIME64 ) // ft64_From_UnixTime64( pft, unix_time_64 )
+{
+   TXppParamList xpp( pl, 2 );
+   FILETIME* pft = (FILETIME*) xpp[ 1 ]->LockStrEx( 1 );
+   if( pft )
+   {
+      LONGLONG ll = xpp[ 2 ]->GetQWord();
+      ft64_SetUnixTime64( pft, ll );
+   }
+}
+/*{{end-function}}*/
+// -----------------------------------------------------------------------------------------------------------------
+/*{{begin-function}}*/
+/*{{function_: ft64_To_UnixTime64
+            | syntax_: `ft64_To_UnixTime64( pft [, @cUnixTime64] )`
+            | category: date-time/filetime
+            | _kw_: ft64_To_UnixTime64, Function
+   }}*/
+/*{{|desc: Converts a FILETIME64 value to a 64-bit Unix time (seconds since 1970-01-01 UTC). Same as
+      ft64_To_UnixTime() without truncating the result to 32 bits. The value comes back as a Numeric and,
+      when the second parameter is passed by reference, also as its exact 8 bytes.
+    | params:
+    - `pft` FILETIME64 extended pointer - Source FILETIME storage.
+    - `@cUnixTime64` Character by reference - Optional. Receives the Unix time as an 8-byte Character (the
+      QWORD convention of ot4xb), with no loss of precision. Left untouched when pft cannot be locked.
+
+    Returns Numeric/NIL - Unix time in seconds: an integer or a floating point number, depending on the
+      value. NIL when pft cannot be locked.
+
+    |seealso: See also: {{ilink: <function ft64_From_UnixTime64> ft64_From_UnixTime64}}, {{ilink: <function ft64_To_UnixTime> ft64_To_UnixTime}}, {{ilink: <c-function ft64_GetUnixTime64> ft64_GetUnixTime64}}, {{ilink: <slug filetime64> FILETIME64}} }}*/
+_XPP_REG_FUN_( FT64_TO_UNIXTIME64 ) // ft64_To_UnixTime64( pft, @c_unix_time_64 ) -> ndUnixTime
+{
+   TXppParamList xpp( pl, 2 );
+   FILETIME* pft = (FILETIME*) xpp[ 1 ]->LockStrEx();
+   if( pft )
+   {
+      LONGLONG ll = ft64_GetUnixTime64( pft );
+      xpp[ 0 ]->PutQWordAsNumeric( ll );
+      xpp[ 2 ]->PutQWord( ll );
+   }
 }
 /*{{end-function}}*/
 // -----------------------------------------------------------------------------------------------------------------
@@ -1246,7 +1309,7 @@ _XPP_REG_FUN_( FT64_FROM_UNIXTIME)
 /*{{|desc: Stores the 64-bit Unix time ut (seconds since 1970-01-01 UTC) into the FILETIME pft, converting
       to the FILETIME scale (100-nanosecond ticks since 1601-01-01) with the 116444736000000000 epoch
       offset. Same as ft64_SetUnixTime but accepts a 64-bit seconds value, so it is not limited to the
-      year 2106. C-only; there is no Xbase++ wrapper.
+      year 2106. This is the C primitive behind the Xbase++ function ft64_From_UnixTime64().
     | params:
     - `pft` FILETIME* - Destination FILETIME; must be a valid non-NULL pointer.
     - `ut` LONGLONG - Unix time in seconds (64-bit).
@@ -1270,7 +1333,8 @@ void OT4XB_API __cdecl ft64_SetUnixTime64( FILETIME* pft, LONGLONG ut )
    }}*/
 /*{{|desc: Returns the 64-bit Unix time (seconds since 1970-01-01 UTC) held in the FILETIME pft, converting
       from the FILETIME scale by removing the 116444736000000000 epoch offset and dividing by 10000000.
-      Same as ft64_GetUnixTime but returns a full 64-bit result. C-only; there is no Xbase++ wrapper.
+      Same as ft64_GetUnixTime but returns a full 64-bit result. This is the C primitive behind the Xbase++
+      function ft64_To_UnixTime64().
     | params:
     - `pft` FILETIME* - Source FILETIME; must be a valid non-NULL pointer.
 
@@ -1370,10 +1434,20 @@ XPPRET XPPENTRY wapist_FILETIME64( XppParamList pl )
       pc->Member_DWord("dwHighDateTime");
       // ---------------------------
       pc->GwstSetOffset(0);
-      /*{{|member_: - MEMBER uint64 qft  
-               | desc_: int64 representing the same file time, for high values Xbase++ represent as a double. This is an inline union  with offset 0
+      /*{{|member_: - MEMBER N_INT64 qft
+               | desc_: The same file time as one signed 64-bit integer, mapped over the two DWORD members (an
+                 inline union at offset 0). Read as an 8-byte Character (the QWORD convention of ot4xb). On
+                 assign it takes an 8-byte Character, a Numeric (sign extended), an array {low, high} or an
+                 object with an 8-byte member Q, such as a LARGE_INTEGER or another FILETIME64.
       }}*/
-      pc->Member_DWord64("qft");
+      pc->Member_NINT64("qft");
+      pc->GwstSetOffset( 0 );
+      /*{{|member_: - MEMBER N_INT64 q
+               | desc_: Alias of ::qft (same offset). It is the member name the 64-bit helpers of ot4xb look
+                 for in an object, so a FILETIME64 can be given wherever a 64-bit value is taken.
+      }}*/
+      pc->Member_NINT64( "q" );
+
       // ---------------------------
       /*{{|:**More Methods and Properties** }}*/
       
@@ -1609,6 +1683,44 @@ XPPRET XPPENTRY wapist_FILETIME64( XppParamList pl )
                  ft64_From_UnixTime).
       }}*/
       pc->PropertyCB("nUnixTime","{|s,v| iif(PCount() > 1,Ft64_From_UnixTime(s,v),Ft64_To_UnixTime(s))}");
+
+
+      /*{{|method_: - `METHOD SetUnixTime64( xUnixTime )`
+               | return: Self
+               | desc_: Stores a 64-bit Unix time in seconds (ft64_From_UnixTime64). xUnixTime is a Numeric, an
+                 8-byte Character (the QWORD convention), an array {low, high} or an object with an 8-byte
+                 string member Q.
+      }}*/
+      pc->MethodCB( "SetUnixTime64", "{|s,v| Ft64_From_UnixTime64(s,v),s}" );
+      /*{{|method_: - `METHOD GetUnixTime64( [@cUnixTime64] )`
+               | return: Numeric
+               | desc_: Returns the value as a 64-bit Unix time in seconds (ft64_To_UnixTime64). When
+                 cUnixTime64 is passed by reference it also receives the exact 8 bytes of the value.
+      }}*/
+      pc->MethodCB( "GetUnixTime64", "{|s,ut64| Ft64_To_UnixTime64(s,@ut64) }" );
+      /*{{|property_: - PROPERTY cUnixTime64
+               | type: Character
+               | desc_: Read/write. The value as a 64-bit Unix time in seconds, read as its 8 bytes (the QWORD
+                 convention of ot4xb). On assign it takes any of the forms of SetUnixTime64()
+                 (ft64_To_UnixTime64 / ft64_From_UnixTime64).
+      }}*/
+      pc->PropertyCB( "cUnixTime64", "{|s,v,t| iif(PCount() > 1,Ft64_From_UnixTime64(s,v), (Ft64_To_UnixTime64(s,@t),t) )}" );
+
+      pc->MethodCB( "SetFt64", "{|s,v|  s:qft := LARGE_INTEGER():New64( v ):q,s}" );
+
+
+
+
+
+
+
+
+
+
+
+
+
+
       // ---------------------------
       /*{{|method_: - `METHOD SetExcelTime( nExcelTime )`
                | return: Self

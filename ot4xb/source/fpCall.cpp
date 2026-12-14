@@ -1458,11 +1458,32 @@ XPPRET XPPENTRY _DUMMYSTDCBK( XppParamList pl )
     |seealso: See also: {{ilink: <function FpLQCall> FpLQCall}}, {{ilink: <function FpQCall> FpQCall}} }}*/
 XPPRET XPPENTRY FPLQCALL2( XppParamList pl )
 {
+
    if( _partype( pl, 0 ) < 3 ) { _ret( pl ); return; }
    ContainerHandle conr = _conNew( NULLCONTAINER );
-   DWORD  dwFPtr = pt_list_get_pointer( _parLong( pl, 1, 0 ), _parLong( pl, 3, 0 ) );
+   
    DWORD  nParams = (DWORD) ( _parclen( pl, 2, 0 ) >> 2 );
    DWORD nLErr = 0;
+   DWORD  dwFPtr = 0;
+
+   if( _partype( pl, 3 ) & XPP_NUMERIC )
+   {
+      dwFPtr = pt_list_get_pointer( _parLong( pl, 1, 0 ), _parLong( pl, 3, 0 ) );
+   }
+   else 
+   {
+      CON_PLKSTREX plk = { 0 };
+      DWORD* pdw = (DWORD*) ( (void*) _conParamRLockStrEx( pl, 3, &plk ) );
+      if( pdw )
+      {
+         DWORD pos = (DWORD) _parLong( pl, 1, 0 );
+         if( pos < (plk.nLen >> 2) )
+         {
+            dwFPtr = pdw[ pos ];
+         }
+      }
+      _conParamUnLockStrEx(&plk );
+   }
 
    if( nParams > 0 ) { nParams--; }
    if( dwFPtr )

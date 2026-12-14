@@ -108,6 +108,7 @@ _XPP_REG_FUN_( FT64_ELAPSECONDS )                                   // SRC: File
 _XPP_REG_FUN_( FT64_FROM_DOSDATETIME)                               // SRC: FileTime.cpp
 _XPP_REG_FUN_( FT64_FROM_EXCELTIME)                                 // SRC: FileTime.cpp
 _XPP_REG_FUN_( FT64_FROM_UNIXTIME)                                  // SRC: FileTime.cpp
+_XPP_REG_FUN_( FT64_FROM_UNIXTIME64)                                // SRC: FileTime.cpp
 _XPP_REG_FUN_( FT64_GETDATETIME )                                   // SRC: FileTime.cpp
 _XPP_REG_FUN_( FT64_GETDATETIMESEC )                                // SRC: FileTime.cpp
 _XPP_REG_FUN_( FT64_GETTS )                                         // SRC: FileTime.cpp
@@ -123,6 +124,7 @@ _XPP_REG_FUN_( FT64_TOLOCALTIME)                                    // SRC: File
 _XPP_REG_FUN_( FT64_TO_DOSDATETIME)                                 // SRC: FileTime.cpp
 _XPP_REG_FUN_( FT64_TO_EXCELTIME)                                   // SRC: FileTime.cpp
 _XPP_REG_FUN_( FT64_TO_UNIXTIME)                                    // SRC: FileTime.cpp
+_XPP_REG_FUN_( FT64_TO_UNIXTIME64)                                  // SRC: FileTime.cpp
 _XPP_REG_WST_( FILETIME64 )                                         // SRC: FileTime.cpp           
 
 _XPP_REG_FUN_( CFMTRESMSG )                                         // SRC: fpCall.cpp
@@ -338,11 +340,6 @@ _XPP_REG_FUN_( OT4XB_IUNKNOW )                                      // SRC: ot4x
 
 _XPP_REG_FUN_( OT4XB_JSON_PARSE )                                   // SRC: ot4xb_json.cpp
 
-_XPP_REG_FUN_( KVPACK )                                             // SRC: ot4xb_kvpack.cpp
-_XPP_REG_FUN_( KVRPC )                                              // SRC: ot4xb_kvrpc.cpp
-_XPP_REG_FUN_( KVRPCMUX )                                           // SRC: ot4xb_kvrpc.cpp
-_XPP_REG_FUN_( KVRPCSRV )                                           // SRC: ot4xb_kvrpc.cpp
-_XPP_REG_FUN_( KVRPCSRVCONN )                                       // SRC: ot4xb_kvrpc.cpp
 
 _XPP_REG_FUN_( FILE2MD5BIN    )                                     // SRC: ot4xb_md5.cpp
 _XPP_REG_FUN_( FILE2MD5HEX    )                                     // SRC: ot4xb_md5.cpp

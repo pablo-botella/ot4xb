@@ -933,27 +933,47 @@ OT4XB_API LPSTR _conXGrabSz(ContainerHandle con,ULONG * puSize)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded fill lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _bset_guarded( LPBYTE p, BYTE ch, UINT cb )
+{
+   BOOL ok = FALSE;
+   __try { _bset( p, ch, cb ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bset
             | syntax_: `_bset( pMem, xByte, nBytes )`
             | category: memory
             | _kw_: _bset, Function
    }}*/
-/*{{|desc: Fills a memory buffer with a byte value.
+/*{{|desc: Fills a memory buffer with a byte value. The fill runs guarded: writing memory that cannot be
+      written (a wrong pointer, or nBytes beyond the end of a buffer) does not bring the program down.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pMem` Numeric - Destination pointer.
+    - `pMem` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_().
     - `xByte` Numeric/Character - Byte value to write.
     - `nBytes` Numeric - Number of bytes to fill.
 
-    Returns Numeric - The destination pointer. }}*/
+    Returns Numeric - The destination pointer when pMem is a pointer. NIL for any other form of pMem, and
+      when the buffer could not be written. }}*/
 XPPRET XPPENTRY _BSET( XppParamList pl )
 {
-   LPBYTE  pStr    = (LPBYTE) _parLong(pl,1);
-   CHAR    sz[2];
-   UINT    nBytes  = (UINT) _parLong(pl,3);
-   if( _partype(pl,2) & XPP_CHARACTER ) _parc(sz,2,pl,2,0);
-   else sz[0] = (CHAR) (_parLong(pl,2) & 0xFF);
-   _retnl(pl,(LONG) _bset(pStr,(BYTE)sz[0],nBytes));
+   TXppParamList xpp( pl, 3 );
+   LPBYTE p  = (LPBYTE) xpp[ 1 ]->LockStrEx( TRUE );
+   BYTE   ch = 0;
+   UINT   cb = xpp[ 1 ]->ExLen_xClamp( xpp[ 3 ]->GetDWord() );
+   if( xpp[ 2 ]->CheckType( XPP_CHARACTER ) )
+   {
+      LPSTR pc = xpp[ 2 ]->LockStrEx();
+      if( pc && xpp[ 2 ]->ExLen() ){ ch = (BYTE) pc[ 0 ]; }
+   }
+   else { ch = (BYTE) ( xpp[ 2 ]->GetLong() & 0xFF ); }
+   if( _bset_guarded( p, ch, cb ) && xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) p ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -980,22 +1000,42 @@ OT4XB_API LPBYTE _bset(LPBYTE pStr, BYTE ch , UINT nBytes)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded move lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _bmove_guarded( LPBYTE pDest, LPBYTE pSrc, UINT cb )
+{
+   BOOL ok = FALSE;
+   __try { _bmove( pDest, pSrc, cb ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bmove
             | syntax_: `_bmove( pDest, pSrc, nBytes )`
             | category: memory
             | _kw_: _bmove, Function
    }}*/
-/*{{|desc: Copies bytes between memory buffers, allowing overlapping source and destination ranges.
+/*{{|desc: Copies bytes between memory buffers, allowing overlapping source and destination ranges. The
+      move runs guarded: memory that cannot be read or written (a wrong pointer, or nBytes beyond the end
+      of a buffer) does not bring the program down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_().
+    - `pSrc` Numeric | Character | Array | Object - Source, in the same forms.
     - `nBytes` Numeric - Number of bytes to copy.
 
-    Returns Numeric - The destination pointer. }}*/
+    Returns Numeric - The destination pointer when pDest is a pointer. NIL for any other form of pDest, and
+      when the move could not be done. }}*/
 XPPRET XPPENTRY _BMOVE( XppParamList pl )
 {
-   _retnl(pl,(LONG) _bmove( (LPBYTE) _parLong(pl,1),(LPBYTE) _parLong(pl,2),(UINT) _parLong( pl,3,0)));
+   TXppParamList xpp( pl, 3 );
+   LPBYTE pDest = (LPBYTE) xpp[ 1 ]->LockStrEx( TRUE );
+   LPBYTE pSrc  = (LPBYTE) xpp[ 2 ]->LockStrEx();
+   UINT   cb    = xpp[ 1 ]->ExLen_xClamp( xpp[ 2 ]->ExLen_xClamp( xpp[ 3 ]->GetDWord() ) );
+   if( _bmove_guarded( pDest, pSrc, cb ) && xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) pDest ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1028,23 +1068,53 @@ OT4XB_API LPBYTE _bmove(LPBYTE pDest, LPBYTE pSrc , UINT nBytes)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded duplicate lives in its own function: __try cannot share one with objects that have a destructor.
+// The new block is released here when the source cannot be read to the end.
+static BOOL _bdup_guarded( LPBYTE pSrc, UINT cb, LPBYTE* ppNew )
+{
+   BOOL   ok   = FALSE;
+   LPBYTE pNew = 0;
+   __try
+   {
+      if( cb ){ pNew = (LPBYTE) _xgrab( cb ); _bcopy( pNew, pSrc, cb ); }
+      ok = TRUE;
+   }
+   __except( 1 )
+   {
+      ok = FALSE;
+      if( pNew ){ _xfree( pNew ); pNew = 0; }
+   }
+   ppNew[ 0 ] = pNew;
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bdup
             | syntax_: `_bdup( pSrc, nBytes )`
             | category: memory
             | _kw_: _bdup, Function
    }}*/
-/*{{|desc: Duplicates a memory buffer into a new _xgrab() block.
+/*{{|desc: Duplicates a memory buffer into a new _xgrab() block. The copy runs guarded: a source that
+      cannot be read (a wrong pointer, or nBytes beyond the end of the buffer) does not bring the program
+      down, and no block is left allocated.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pSrc` Numeric - Source pointer.
+    - `pSrc` Numeric | Character | Array | Object - Source: a pointer, a string, a numeric array (packed
+      as 32-bit integers, nested arrays flattened) or an object with _lock_().
     - `nBytes` Numeric - Number of bytes to duplicate.
 
-    Returns Numeric/NIL - Pointer to the new block, or 0 when nBytes is zero.
+    Returns Numeric/NIL - Pointer to the new block, always a plain pointer whatever the form of pSrc; 0
+      when nBytes is zero; NIL when the source could not be read.
 
     |note: The returned block is allocated with _xgrab() and must be released with _xfree(). }}*/
 XPPRET XPPENTRY _BDUP( XppParamList pl )
 {
-   _retnl(pl,(LONG) _bdup( (LPBYTE) _parLong(pl,1),(UINT) _parLong( pl,2,0)));
+   TXppParamList xpp( pl, 2 );
+   LPBYTE pSrc = (LPBYTE) xpp[ 1 ]->LockStrEx();
+   UINT   cb   = xpp[ 1 ]->ExLen_xClamp( xpp[ 2 ]->GetDWord() );
+   LPBYTE pNew = 0;
+   if( _bdup_guarded( pSrc, cb, &pNew ) ){ xpp[ 0 ]->PutLong( (LONG) pNew ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1075,25 +1145,47 @@ OT4XB_API LPBYTE _bdup(LPBYTE pSrc , UINT nBytes)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded copy lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _bcopywithtable_guarded( LPBYTE pDest, LPBYTE pSrc, UINT cb, LPBYTE pTable )
+{
+   BOOL ok = FALSE;
+   __try { _bcopywithtable( pDest, pSrc, cb, pTable ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bcopywithtable
             | syntax_: `_bcopywithtable( pDest, pSrc, nBytes, pTable )`
             | category: memory
             | _kw_: _bcopywithtable, Function
    }}*/
-/*{{|desc: Copies bytes from one buffer to another, translating each byte through a 256-byte table.
+/*{{|desc: Copies bytes from one buffer to another, translating each byte through a 256-byte table. The
+      copy runs guarded: memory that cannot be read or written (a wrong pointer, or nBytes beyond the end
+      of a buffer) does not bring the program down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_().
+    - `pSrc` Numeric | Character | Array | Object - Source, in the same forms.
     - `nBytes` Numeric - Number of bytes to copy.
-    - `pTable` Numeric - Pointer to a 256-byte translation table.
+    - `pTable` Numeric | Character | Array | Object - The 256-byte translation table, in the same forms
+      (an array is 4 bytes per element, so it is rarely what a table wants). A table of known size must
+      hold at least 256 bytes: with a shorter one nothing is copied.
 
-    Returns Numeric - The destination pointer. }}*/
+    Returns Numeric - The destination pointer when pDest is a pointer. NIL for any other form of pDest,
+      for a table of known size shorter than 256 bytes, and when the copy could not be done. }}*/
 XPPRET XPPENTRY _BCOPYWITHTABLE( XppParamList pl )
 {
-   _retnl(pl, (LONG) _bcopywithtable((LPBYTE) _parLong(pl,1),(LPBYTE) _parLong(pl,2),
-                                     (UINT) _parLong( pl,3),(LPBYTE)  _parLong(pl,4))
-         );
+   TXppParamList xpp( pl, 4 );
+   LPBYTE pDest  = (LPBYTE) xpp[ 1 ]->LockStrEx( TRUE );
+   LPBYTE pSrc   = (LPBYTE) xpp[ 2 ]->LockStrEx();
+   UINT   cb     = xpp[ 1 ]->ExLen_xClamp( xpp[ 2 ]->ExLen_xClamp( xpp[ 3 ]->GetDWord() ) );
+   LPBYTE pTable = (LPBYTE) xpp[ 4 ]->LockStrEx();
+   if( xpp[ 4 ]->ExLen_xbuffer() < 256 ){ return; }   // not a whole table
+   if( _bcopywithtable_guarded( pDest, pSrc, cb, pTable ) && xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) pDest ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1125,24 +1217,44 @@ OT4XB_API LPBYTE _bcopywithtable(LPBYTE pDest, LPBYTE pSrc , UINT nBytes, LPBYTE
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded copy lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _bcopy_guarded( LPBYTE pDest, LPBYTE pSrc, UINT cb )
+{
+   BOOL ok = FALSE;
+   __try { _bcopy( pDest, pSrc, cb ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bcopy
             | syntax_: `_bcopy( pDest, pSrc, nBytes )`
             | category: memory
             | _kw_: _bcopy, Function
    }}*/
-/*{{|desc: Copies bytes from one memory buffer to another.
+/*{{|desc: Copies bytes from one memory buffer to another. The copy runs guarded: memory that cannot be
+      read or written (a wrong pointer, or nBytes beyond the end of a buffer) does not bring the program
+      down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_().
+    - `pSrc` Numeric | Character | Array | Object - Source, in the same forms.
     - `nBytes` Numeric - Number of bytes to copy.
 
-    Returns Numeric - The destination pointer.
+    Returns Numeric - The destination pointer when pDest is a pointer. NIL for any other form of pDest, and
+      when the copy could not be done.
 
     |note: For overlapping ranges use _bmove(). }}*/
 XPPRET XPPENTRY _BCOPY( XppParamList pl )
 {
-   _retnl(pl,(LONG) _bcopy( (LPBYTE) _parLong(pl,1),(LPBYTE) _parLong(pl,2),(UINT) _parLong( pl,3,0)));
+   TXppParamList xpp( pl, 3 );
+   LPBYTE pDest = (LPBYTE) xpp[ 1 ]->LockStrEx( TRUE );
+   LPBYTE pSrc  = (LPBYTE) xpp[ 2 ]->LockStrEx();
+   UINT   cb    = xpp[ 1 ]->ExLen_xClamp( xpp[ 2 ]->ExLen_xClamp( xpp[ 3 ]->GetDWord() ) );
+   if( _bcopy_guarded( pDest, pSrc, cb ) && xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) pDest ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1238,16 +1350,31 @@ OT4XB_API LPBYTE __cdecl _bcopyex(LPBYTE pDest, DWORD dshift , LPBYTE pSrc , DWO
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded copy lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _bcopyf_guarded( LPBYTE pDest, LPBYTE pSrc, UINT cbDest, UINT cbSrc )
+{
+   BOOL ok = FALSE;
+   __try { _bcopyf( pDest, pSrc, cbDest, cbSrc ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bcopyf
             | syntax_: `_bcopyf( pDest, pSrc, nDestBytes, nSrcBytes )`
             | category: memory
             | _kw_: _bcopyf, Function
    }}*/
-/*{{|desc: Copies bytes from a source buffer into a fixed-size destination buffer.
+/*{{|desc: Copies bytes from a source buffer into a fixed-size destination buffer. The copy runs guarded:
+      memory that cannot be read or written (a wrong pointer, or a size beyond the end of a buffer) does
+      not bring the program down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_().
+    - `pSrc` Numeric | Character | Array | Object - Source, in the same forms.
     - `nDestBytes` Numeric - Destination buffer size in bytes.
     - `nSrcBytes` Numeric - Source buffer size in bytes.
 
@@ -1257,11 +1384,12 @@ OT4XB_API LPBYTE __cdecl _bcopyex(LPBYTE pDest, DWORD dshift , LPBYTE pSrc , DWO
       remaining destination bytes are filled with spaces (0x20). }}*/
 XPPRET XPPENTRY _BCOPYF( XppParamList pl )
 {
-   _bcopyf( (LPBYTE) _parLong(pl,1),
-            (LPBYTE) _parLong(pl,2),
-            (UINT) _parLong( pl,3,0),
-            (UINT) _parLong( pl,4,0));
-   _ret(pl);
+   TXppParamList xpp( pl, 4 );
+   LPBYTE pDest  = (LPBYTE) xpp[ 1 ]->LockStrEx( TRUE );
+   LPBYTE pSrc   = (LPBYTE) xpp[ 2 ]->LockStrEx();
+   UINT   cbDest = xpp[ 1 ]->ExLen_xClamp( xpp[ 3 ]->GetDWord() );
+   UINT   cbSrc  = xpp[ 2 ]->ExLen_xClamp( xpp[ 4 ]->GetDWord() );
+   _bcopyf_guarded( pDest, pSrc, cbDest, cbSrc );
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1291,27 +1419,48 @@ OT4XB_API void _bcopyf(LPBYTE pDest, LPBYTE pSrc , UINT nDstSize, UINT nSrcSize)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded scan lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _bscan_guarded( LPBYTE p, UINT cb, BYTE ch, UINT* pResult )
+{
+   BOOL ok = FALSE;
+   __try { pResult[ 0 ] = _bscan( p, cb, ch ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bscan
             | syntax_: `_bscan( pMem, nBytes, xByte )`
             | category: memory
             | _kw_: _bscan, Function
    }}*/
-/*{{|desc: Searches a byte value inside a memory buffer.
+/*{{|desc: Searches a byte value inside a memory buffer. The scan runs guarded: memory that cannot be read
+      (a wrong pointer, or nBytes beyond the end of the buffer) does not bring the program down.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pMem` Numeric - Buffer pointer.
+    - `pMem` Numeric | Character | Array | Object - Buffer: a pointer, a string, a numeric array (packed
+      as 32-bit integers, nested arrays flattened) or an object with _lock_().
     - `nBytes` Numeric - Number of bytes to scan.
     - `xByte` Numeric/Character - Byte value to find.
 
-    Returns Numeric - Zero-based byte position, or nBytes when the byte is not found. }}*/
+    Returns Numeric - Zero-based byte position, or nBytes (as given, also when the buffer is shorter) when
+      the byte is not found; NIL when the buffer could not be read. }}*/
 XPPRET XPPENTRY _BSCAN( XppParamList pl )
 {
-   LPBYTE  pStr    = (LPBYTE) _parLong(pl,1);
-   UINT    nBytes  = (UINT) _parLong(pl,2);
-   CHAR    sz[2];
-   if( _partype(pl,2) & XPP_CHARACTER ) _parc(sz,2,pl,3,0);
-   else sz[0] = (CHAR) (_parLong(pl,3) & 0xFF);
-   _retnl(pl,(LONG) _bscan(pStr,nBytes,(BYTE)sz[0]));
+   TXppParamList xpp( pl, 3 );
+   LPBYTE p      = (LPBYTE) xpp[ 1 ]->LockStrEx();
+   UINT   nBytes = xpp[ 2 ]->GetDWord();
+   UINT   cb     = xpp[ 1 ]->ExLen_xClamp( nBytes );
+   BYTE   ch     = 0;
+   UINT   result = 0;
+   if( xpp[ 3 ]->CheckType( XPP_CHARACTER ) )
+   {
+      LPSTR pc = xpp[ 3 ]->LockStrEx();
+      if( pc && xpp[ 3 ]->ExLen() ){ ch = (BYTE) pc[ 0 ]; }
+   }
+   else { ch = (BYTE) ( xpp[ 3 ]->GetLong() & 0xFF ); }
+   if( _bscan_guarded( p, cb, ch, &result ) ){ xpp[ 0 ]->PutLong( (LONG) ( result < cb ? result : nBytes ) ); }   // not found: nBytes as given
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1342,21 +1491,51 @@ OT4XB_API UINT  _bscan(LPBYTE pStr, UINT nBytes , BYTE ch)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded copy lives in its own function: __try cannot share one with objects that have a destructor.
+// cbDest and cbSrc are the sizes of the buffers when they are known, 0xFFFFFFFF when they are not: neither
+// buffer is touched beyond its size.
+static BOOL _xstrcpy_guarded( LPSTR pDest, UINT cbDest, LPSTR pSrc, UINT cbSrc, LPSTR* ppEnd )
+{
+   BOOL ok = FALSE;
+   __try
+   {
+      UINT n = 0;
+      while( ( n < cbDest ) && ( n < cbSrc ) && pSrc[ n ] ){ pDest[ n ] = pSrc[ n ]; n++; }
+      if( n < cbDest ){ pDest[ n ] = 0; }
+      ppEnd[ 0 ] = pDest + n;
+      ok = TRUE;
+   }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstrcpy
             | syntax_: `_xstrcpy( pDest, pSrc )`
             | category: memory/string
             | _kw_: _xstrcpy, Function
    }}*/
-/*{{|desc: Copies a zero-terminated string to a destination buffer.
+/*{{|desc: Copies a zero-terminated string to a destination buffer. The copy runs guarded: memory that
+      cannot be read or written (a wrong pointer, a source with no terminator) does not bring the program
+      down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the source ends at its first zero byte or at its last byte, and the copy is cut where the
+      destination ends (then with no terminator).
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source zero-terminated string pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_(). A pointer must have room for the string and its terminator.
+    - `pSrc` Numeric | Character | Array | Object - Source zero-terminated string, in the same forms.
 
-    Returns Numeric - The destination pointer. }}*/
+    Returns Numeric - The destination pointer when pDest is a pointer. NIL for any other form of pDest, and
+      when the copy could not be done. }}*/
 XPPRET XPPENTRY _XSTRCPY( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstrcpy( (LPSTR) _parLong(pl,1),(LPSTR) _parLong(pl,2)));
+   TXppParamList xpp( pl, 2 );
+   LPSTR pDest = xpp[ 1 ]->LockStrEx( TRUE );
+   LPSTR pSrc  = xpp[ 2 ]->LockStrEx();
+   LPSTR pEnd  = 0;
+   if( _xstrcpy_guarded( pDest, xpp[ 1 ]->ExLen_xbuffer(), pSrc, xpp[ 2 ]->ExLen_xbuffer(), &pEnd ) && xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) pDest ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1408,19 +1587,56 @@ OT4XB_API LPWSTR _xstrcpyW(LPWSTR pDest, LPWSTR pSrc)
 //----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xxstrcpy
-            | syntax_: `_xxstrcpy( pDest, pSrc )`
+            | syntax_: `_xxstrcpy( pDest, pSrc [, @result_offset] )`
             | category: memory/string
             | _kw_: _xxstrcpy, Function
    }}*/
 /*{{|desc: Copies a zero-terminated string and returns the destination pointer positioned at the final zero.
+      The copy runs guarded: memory that cannot be read or written (a wrong pointer, a source with no
+      terminator) does not bring the program down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the source ends at its first zero byte or at its last byte, and the copy is cut where the
+      destination ends (then with no terminator).
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source zero-terminated string pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_(). A pointer must have room for the string and its terminator.
+    - `pSrc` Numeric | Character | Array | Object - Source zero-terminated string, in the same forms.
 
-    Returns Numeric - Pointer to the terminating zero written in the destination buffer. }}*/
+    - `@result_offset` Numeric by reference - Optional output, by reference; its value on
+      entry is ignored. When it is needed: with pDest as a string, an array or an object the function
+      returns NIL, so this variable is the only way to get the result. With pDest as a pointer the
+      return value already carries it and the parameter can be left out. Receives a
+      number of bytes, zero-based and counted from the first byte of pDest: the position where the
+      copy ended. It is not a pointer and not a 1-based Xbase++ string position.
+      - Whole copy: the number of bytes copied, terminator not counted, which is the position of the
+        zero byte written. Copying "abc" gives 3; copying an empty string gives 0.
+      - Copy cut because a pDest of known size was full: the size of that buffer; no zero byte was
+        written.
+      - Copy that could not be done (unreadable or unwritable memory): the variable is left as it was.
+      It is set for every form of pDest, pointer or not.
+
+    Returns Numeric - When pDest is a pointer: the pointer to the terminating zero written in the
+      destination, which is pDest + result_offset. Pass it as pDest of the next call to chain copies.
+
+    Returns NIL - When pDest is a string, an array or an object: a pointer into a locked buffer does not
+      outlive the call, so none is returned and @result_offset is the only result. Also NIL, for every
+      form of pDest, when the copy could not be done.
+
+    |note: With a string, an array or an object the copy always starts at the first byte of the buffer:
+      @result_offset tells how many bytes of it were written, but copies cannot be chained into it as they
+      can with a pointer. To use the position in Xbase++ string functions add 1: the terminating zero of
+      the copy is at SubStr( cDest, result_offset + 1, 1 ), and Left( cDest, result_offset ) is the text
+      copied. }}*/
 XPPRET XPPENTRY _XXSTRCPY( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xxstrcpy( (LPSTR) _parLong(pl,1),(LPSTR) _parLong(pl,2)));
+   TXppParamList xpp( pl, 3 );
+   LPSTR pDest = xpp[ 1 ]->LockStrEx( TRUE );
+   LPSTR pSrc  = xpp[ 2 ]->LockStrEx();
+   LPSTR pEnd  = 0;
+   if( !_xstrcpy_guarded( pDest, xpp[ 1 ]->ExLen_xbuffer(), pSrc, xpp[ 2 ]->ExLen_xbuffer(), &pEnd ) ){ return; }
+   xpp[ 3 ]->PutLong( (LONG) ( pEnd - pDest ) );
+   if( xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) pEnd ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1449,22 +1665,56 @@ OT4XB_API LPSTR _xxstrcpy(LPSTR pDest, LPSTR pSrc)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded copy lives in its own function: __try cannot share one with objects that have a destructor.
+// cbSrc is the size of the source when it is known, 0xFFFFFFFF when it is not: a source of known size
+// ends at its last byte as if a zero came after it.
+static BOOL _xstccpy_guarded( LPSTR pDest, LPSTR pSrc, UINT cbSrc, UINT nMax, UINT* pResult )
+{
+   BOOL ok = FALSE;
+   __try
+   {
+      UINT n = 0;
+      BOOL bEnd = FALSE;
+      while( ( n < nMax ) && !bEnd )
+      {
+         CHAR ch = ( n < cbSrc ? pSrc[ n ] : (CHAR) 0 );
+         pDest[ n ] = ch; n++;
+         bEnd = (BOOL) ( ch == 0 );
+      }
+      pResult[ 0 ] = n;
+      ok = TRUE;
+   }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstccpy
             | syntax_: `_xstccpy( pDest, pSrc, nMax )`
             | category: memory/string
             | _kw_: _xstccpy, Function
    }}*/
-/*{{|desc: Copies a zero-terminated string up to a maximum number of bytes.
+/*{{|desc: Copies a zero-terminated string up to a maximum number of bytes. The copy runs guarded: memory
+      that cannot be read or written (a wrong pointer, or nMax beyond the end of a buffer) does not bring
+      the program down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source zero-terminated string pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_().
+    - `pSrc` Numeric | Character | Array | Object - Source zero-terminated string, in the same forms.
     - `nMax` Numeric - Maximum number of bytes to copy.
 
-    Returns Numeric - Number of bytes copied. }}*/
+    Returns Numeric - Number of bytes copied; NIL when the copy could not be done. }}*/
 XPPRET XPPENTRY _XSTCCPY( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstccpy( (LPSTR) _parLong(pl,1),(LPSTR) _parLong(pl,2),(UINT) _parLong(pl,3,0)));
+   TXppParamList xpp( pl, 3 );
+   LPSTR pDest  = xpp[ 1 ]->LockStrEx( TRUE );
+   LPSTR pSrc   = xpp[ 2 ]->LockStrEx();
+   UINT  nMax   = xpp[ 1 ]->ExLen_xClamp( xpp[ 3 ]->GetDWord() );
+   UINT  result = 0;
+   if( _xstccpy_guarded( pDest, pSrc, xpp[ 2 ]->ExLen_xbuffer(), nMax, &result ) ){ xpp[ 0 ]->PutLong( (LONG) result ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1493,24 +1743,57 @@ OT4XB_API UINT _xstccpy(LPSTR pDest, LPSTR pSrc, UINT nMax)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded copy lives in its own function: __try cannot share one with objects that have a destructor.
+// cbSrc is the size of the source when it is known, 0xFFFFFFFF when it is not: a source of known size
+// ends at its last byte as if a zero came after it.
+static BOOL _xstrncpy_guarded( LPSTR pDest, LPSTR pSrc, UINT cbSrc, UINT cbDest )
+{
+   BOOL ok = FALSE;
+   __try
+   {
+      if( cbDest )
+      {
+         UINT i = 0;
+         cbDest--;
+         pDest[ cbDest ] = 0;
+         for( ; ( i < cbDest ) && ( i < cbSrc ) && pSrc[ i ]; i++ ){ pDest[ i ] = pSrc[ i ]; }
+         for( ; i < cbDest; i++ ){ pDest[ i ] = 0; }
+      }
+      ok = TRUE;
+   }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstrncpy
             | syntax_: `_xstrncpy( pDest, pSrc, nDestBytes )`
             | category: memory/string
             | _kw_: _xstrncpy, Function
    }}*/
-/*{{|desc: Copies a zero-terminated string into a fixed-size destination buffer.
+/*{{|desc: Copies a zero-terminated string into a fixed-size destination buffer. The copy runs guarded:
+      memory that cannot be read or written (a wrong pointer, or nDestBytes beyond the end of the
+      destination) does not bring the program down; the destination may be left partly written.
+      A buffer given as a string, an array or an object has a known size and is never read or written
+      beyond it: the count is cut to that size.
     | params:
-    - `pDest` Numeric - Destination pointer.
-    - `pSrc` Numeric - Source zero-terminated string pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination: a pointer, a string passed by reference,
+      a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the end) or an
+      object with _lock_().
+    - `pSrc` Numeric | Character | Array | Object - Source zero-terminated string, in the same forms.
     - `nDestBytes` Numeric - Destination buffer size in bytes.
 
-    Returns Numeric - The destination pointer.
+    Returns Numeric - The destination pointer when pDest is a pointer. NIL for any other form of pDest, and
+      when the copy could not be done.
 
     |note: The destination buffer is always zero-terminated when nDestBytes is greater than zero. }}*/
 XPPRET XPPENTRY _XSTRNCPY( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstrncpy( (LPSTR) _parLong(pl,1),(LPSTR) _parLong(pl,2),(UINT) _parLong(pl,3,0)));
+   TXppParamList xpp( pl, 3 );
+   LPSTR pDest  = xpp[ 1 ]->LockStrEx( TRUE );
+   LPSTR pSrc   = xpp[ 2 ]->LockStrEx();
+   UINT  cbDest = xpp[ 1 ]->ExLen_xClamp( xpp[ 3 ]->GetDWord() );
+   if( _xstrncpy_guarded( pDest, pSrc, xpp[ 2 ]->ExLen_xbuffer(), cbDest ) && xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) pDest ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1552,21 +1835,54 @@ OT4XB_API LPSTR _xstrncpy( LPSTR pDest, LPCSTR pSrc, UINT destination_cb )
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded append lives in its own function: __try cannot share one with objects that have a destructor.
+// cbDest and cbSrc are the sizes of the buffers when they are known (a locked string, array or object),
+// 0xFFFFFFFF when they are not (a plain pointer): neither buffer is touched beyond its size.
+static BOOL _xstrcat_guarded( LPSTR pDest, UINT cbDest, LPSTR pSrc, UINT cbSrc )
+{
+   BOOL ok = FALSE;
+   __try
+   {
+      UINT n = 0;
+      UINT i = 0;
+      while( ( n < cbDest ) && pDest[ n ] ){ n++; }
+      while( ( n < cbDest ) && ( i < cbSrc ) && pSrc[ i ] ){ pDest[ n ] = pSrc[ i ]; n++; i++; }
+      if( n < cbDest ){ pDest[ n ] = 0; }
+      ok = TRUE;
+   }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstrcat
             | syntax_: `_xstrcat( pDest, pSrc )`
             | category: memory/string
             | _kw_: _xstrcat, Function
    }}*/
-/*{{|desc: Appends a zero-terminated source string to a zero-terminated destination string.
+/*{{|desc: Appends a zero-terminated source string to a zero-terminated destination string. The append
+      runs guarded: memory that cannot be read or written (a wrong pointer, a string with no terminator)
+      does not bring the program down; the destination may be left partly written. A buffer given as a
+      string, an array or an object has a known size and is never read or written beyond it.
     | params:
-    - `pDest` Numeric - Destination string pointer.
-    - `pSrc` Numeric - Source string pointer.
+    - `pDest` Numeric | Character | Array | Object - Destination string: a pointer, a string passed by
+      reference, a numeric array (packed as 32-bit integers, nested arrays flattened, written back at the
+      end) or an object with _lock_(). A buffer of known size does not grow: the source is appended after
+      its first zero byte and cut where the buffer ends (then with no terminator); with no zero byte in
+      it there is no room and nothing is appended. A pointer must have room for the result.
+    - `pSrc` Numeric | Character | Array | Object - Source string, in the same forms. A buffer of known
+      size ends at its first zero byte or at its last byte.
 
-    Returns Numeric - The destination pointer. }}*/
+    Returns Numeric - The destination pointer when pDest is a pointer. NIL for any other form of pDest, and
+      when the append could not be done. }}*/
 XPPRET XPPENTRY _XSTRCAT( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstrcat( (LPSTR) _parLong(pl,1),(LPSTR) _parLong(pl,2)));
+   TXppParamList xpp( pl, 2 );
+   LPSTR pDest  = xpp[ 1 ]->LockStrEx( TRUE );
+   LPSTR pSrc   = xpp[ 2 ]->LockStrEx();
+   UINT  cbDest = xpp[ 1 ]->ExLen_xbuffer();
+   UINT  cbSrc  = xpp[ 2 ]->ExLen_xbuffer();
+   if( _xstrcat_guarded( pDest, cbDest, pSrc, cbSrc ) && xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) pDest ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1593,24 +1909,75 @@ OT4XB_API LPSTR _xstrcat( LPSTR pDest, LPSTR pSrc )
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded search lives in its own function: __try cannot share one with objects that have a destructor.
+// cb is the size of the buffer when it is known, 0xFFFFFFFF when it is not: the search ends at the first zero
+// byte or at cb. As in _xstpchr(), looking for the zero byte finds the terminator.
+static BOOL _xstpchr_guarded( LPSTR p, UINT cb, CHAR ch, UINT* pOffset, BOOL* pFound )
+{
+   BOOL ok = FALSE;
+   __try
+   {
+      UINT n = 0;
+      while( ( n < cb ) && p[ n ] && ( p[ n ] != ch ) ){ n++; }
+      pFound[ 0 ]  = (BOOL) ( ( n < cb ) && ( p[ n ] == ch ) );
+      pOffset[ 0 ] = n;
+      ok = TRUE;
+   }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstpchr
-            | syntax_: `_xstpchr( pStr, xChar )`
+            | syntax_: `_xstpchr( pStr, xChar [, @result_offset] )`
             | category: memory/string
             | _kw_: _xstpchr, Function
    }}*/
-/*{{|desc: Finds a character inside a zero-terminated string.
+/*{{|desc: Finds a character inside a zero-terminated string. The search runs guarded: memory that cannot
+      be read (a wrong pointer, a string with no terminator) does not bring the program down. A buffer
+      given as a string, an array or an object has a known size and is never read beyond it.
     | params:
-    - `pStr` Numeric - Zero-terminated string pointer.
+    - `pStr` Numeric | Character | Array | Object - Zero-terminated string: a pointer, a string, a
+      numeric array (packed as 32-bit integers, nested arrays flattened) or an object with _lock_().
     - `xChar` Numeric/Character - Character to find.
+    - `@result_offset` Numeric by reference - Optional output, by reference; its value on
+      entry is ignored. When it is needed: with pStr as a string, an array or an object the function
+      returns NIL, so this variable is the only way to get the result. With pStr as a pointer the
+      return value already carries it and the parameter can be left out. Receives a
+      number of bytes, zero-based and counted from the first byte of pStr: the position of the first
+      xChar. It is not a pointer and not a 1-based Xbase++ string position.
+      - Found: its position; 0 when it is the first byte. Looking for "c" in "abc" gives 2.
+      - Not found before the final zero (or before the end of a buffer of known size): -1.
+      - Buffer that could not be read: the variable is left as it was.
+      It is set for every form of pStr, pointer or not.
 
-    Returns Numeric - Pointer to the character, or 0 when it is not found before the final zero. }}*/
+    Returns Numeric - When pStr is a pointer: the pointer to the character, which is pStr +
+      result_offset; 0 when it is not found.
+
+    Returns NIL - When pStr is a string, an array or an object: a pointer into a locked buffer does not
+      outlive the call, so none is returned and @result_offset is the only result (test it against -1,
+      not the return value, to know whether the character is there). Also NIL, for every form of pStr,
+      when the buffer could not be read.
+
+    |note: To use the position in Xbase++ string functions add 1: the character found is at
+      SubStr( cStr, result_offset + 1, 1 ). Looking for the zero byte finds the terminator of the string,
+      so its position is the length of the string. }}*/
 XPPRET XPPENTRY _XSTPCHR( XppParamList pl )
 {
-   CHAR    sz[2];
-   if( _partype(pl,2) & XPP_CHARACTER ) _parc(sz,2,pl,2,0);
-   else sz[0] = (CHAR) (_parLong(pl,2) & 0xFF);
-   _retnl(pl,(LONG) _xstpchr( (LPSTR) _parLong(pl,1),sz[0]));
+   TXppParamList xpp( pl, 3 );
+   LPSTR p      = xpp[ 1 ]->LockStrEx();
+   CHAR  ch     = 0;
+   UINT  offset = 0;
+   BOOL  bFound = FALSE;
+   if( xpp[ 2 ]->CheckType( XPP_CHARACTER ) )
+   {
+      LPSTR pc = xpp[ 2 ]->LockStrEx();
+      if( pc && xpp[ 2 ]->ExLen() ){ ch = pc[ 0 ]; }
+   }
+   else { ch = (CHAR) ( xpp[ 2 ]->GetLong() & 0xFF ); }
+   if( !_xstpchr_guarded( p, xpp[ 1 ]->ExLen_xbuffer(), ch, &offset, &bFound ) ){ return; }
+   xpp[ 3 ]->PutLong( bFound ? (LONG) offset : -1 );
+   if( xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( bFound ? (LONG) ( p + offset ) : 0 ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1637,20 +2004,65 @@ OT4XB_API LPSTR _xstpchr( LPSTR pStr , CHAR ch )
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded scan lives in its own function: __try cannot share one with objects that have a destructor.
+// cb is the size of the buffer when it is known, 0xFFFFFFFF when it is not: the scan ends at cb.
+static BOOL _xstpblk_guarded( LPSTR p, UINT cb, UINT* pOffset )
+{
+   BOOL ok = FALSE;
+   __try
+   {
+      UINT n = 0;
+      while( ( n < cb ) && ( ( p[ n ] == 9 ) || ( p[ n ] == 10 ) || ( p[ n ] == 13 ) || ( p[ n ] == 32 ) ) ){ n++; }
+      pOffset[ 0 ] = n;
+      ok = TRUE;
+   }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstpblk
-            | syntax_: `_xstpblk( pStr )`
+            | syntax_: `_xstpblk( pStr [, @result_offset] )`
             | category: memory/string
             | _kw_: _xstpblk, Function
    }}*/
-/*{{|desc: Skips TAB, space, CR, and LF characters at the start of a zero-terminated string.
+/*{{|desc: Skips TAB, space, CR, and LF characters at the start of a zero-terminated string. The scan runs
+      guarded: memory that cannot be read (a wrong pointer) does not bring the program down. A buffer given
+      as a string, an array or an object has a known size and is never read beyond it.
     | params:
-    - `pStr` Numeric - Zero-terminated string pointer.
+    - `pStr` Numeric | Character | Array | Object - Zero-terminated string: a pointer, a string, a
+      numeric array (packed as 32-bit integers, nested arrays flattened) or an object with _lock_().
+    - `@result_offset` Numeric by reference - Optional output, by reference; its value on
+      entry is ignored. When it is needed: with pStr as a string, an array or an object the function
+      returns NIL, so this variable is the only way to get the result. With pStr as a pointer the
+      return value already carries it and the parameter can be left out. Receives a
+      number of bytes, zero-based and counted from the first byte of pStr: the position of the first
+      character that is not a TAB, a space, a CR or a LF, which is also the number of blanks skipped.
+      It is not a pointer and not a 1-based Xbase++ string position.
+      - String that starts with no blank: 0. For "  abc" it is 2.
+      - String of blanks only: the position of its final zero; in a buffer of known size with no zero
+        byte, the size of the buffer.
+      - Buffer that could not be read: the variable is left as it was.
+      It is set for every form of pStr, pointer or not, and there is no "not found" value: there is
+      always a position.
 
-    Returns Numeric - Pointer to the first non-blank character, or to the final zero. }}*/
+    Returns Numeric - When pStr is a pointer: the pointer to the first non-blank character, or to the
+      final zero, which is pStr + result_offset.
+
+    Returns NIL - When pStr is a string, an array or an object: a pointer into a locked buffer does not
+      outlive the call, so none is returned and @result_offset is the only result. Also NIL, for every
+      form of pStr, when the buffer could not be read.
+
+    |note: To use the position in Xbase++ string functions add 1: SubStr( cStr, result_offset + 1 ) is the
+      string without its leading blanks. }}*/
 XPPRET XPPENTRY _XSTPBLK( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstpblk( (LPSTR) _parLong(pl,1)));
+   TXppParamList xpp( pl, 2 );
+   LPSTR p      = xpp[ 1 ]->LockStrEx();
+   UINT  offset = 0;
+   if( !_xstpblk_guarded( p, xpp[ 1 ]->ExLen_xbuffer(), &offset ) ){ return; }
+   xpp[ 2 ]->PutLong( (LONG) offset );
+   if( xpp[ 1 ]->CheckType( XPP_NUMERIC ) ){ xpp[ 0 ]->PutLong( (LONG) ( p + offset ) ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1682,20 +2094,43 @@ OT4XB_API LPSTR _xstpblk(LPSTR pStr)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded count lives in its own function: __try cannot share one with objects that have a destructor.
+// cb is the size of the buffer when it is known, 0xFFFFFFFF when it is not: the count ends at cb.
+static BOOL _xstrlen_guarded( LPSTR p, UINT cb, UINT* pLen )
+{
+   BOOL ok = FALSE;
+   __try
+   {
+      UINT n = 0;
+      while( ( n < cb ) && p[ n ] ){ n++; }
+      pLen[ 0 ] = n;
+      ok = TRUE;
+   }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstrlen
             | syntax_: `_xstrlen( pStr )`
             | category: memory/string
             | _kw_: _xstrlen, Function
    }}*/
-/*{{|desc: Returns the length of a zero-terminated string.
+/*{{|desc: Returns the length of a zero-terminated string. The count runs guarded: memory that cannot be
+      read (a wrong pointer, a string with no terminator) does not bring the program down. A buffer given
+      as a string, an array or an object has a known size and is never read beyond it.
     | params:
-    - `pStr` Numeric - Zero-terminated string pointer.
+    - `pStr` Numeric | Character | Array | Object - Zero-terminated string: a pointer, a string, a
+      numeric array (packed as 32-bit integers, nested arrays flattened) or an object with _lock_().
 
-    Returns Numeric - Number of bytes before the first zero byte. }}*/
+    Returns Numeric - Number of bytes before the first zero byte (the size of the buffer, when it is known
+      and holds no zero byte); NIL when the buffer could not be read. }}*/
 XPPRET XPPENTRY _XSTRLEN( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstrlen( (LPSTR) _parLong(pl,1)));
+   TXppParamList xpp( pl, 1 );
+   LPSTR p   = xpp[ 1 ]->LockStrEx();
+   UINT  len = 0;
+   if( _xstrlen_guarded( p, xpp[ 1 ]->ExLen_xbuffer(), &len ) ){ xpp[ 0 ]->PutLong( (LONG) len ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1741,22 +2176,57 @@ OT4XB_API UINT _xstrlenW(LPWSTR pStr)
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
+// The guarded duplicate lives in its own function: __try cannot share one with objects that have a destructor.
+// cb is the size of the source when it is known, 0xFFFFFFFF when it is not: the string ends at its first zero
+// byte or at cb. The new block is released here when the source cannot be read to the end.
+static BOOL _xstrdup_guarded( LPSTR pSrc, UINT cb, LPSTR* ppNew )
+{
+   BOOL  ok   = FALSE;
+   LPSTR pNew = 0;
+   __try
+   {
+      if( pSrc )
+      {
+         UINT n = 0;
+         while( ( n < cb ) && pSrc[ n ] ){ n++; }
+         pNew = (LPSTR) _xgrab( n + 1 );   // zero filled: the terminator is there
+         _bcopy( (LPBYTE) pNew, (LPBYTE) pSrc, n );
+      }
+      ok = TRUE;
+   }
+   __except( 1 )
+   {
+      ok = FALSE;
+      if( pNew ){ _xfree( pNew ); pNew = 0; }
+   }
+   ppNew[ 0 ] = pNew;
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstrdup
             | syntax_: `_xstrdup( pStr )`
             | category: memory/string
             | _kw_: _xstrdup, Function
    }}*/
-/*{{|desc: Duplicates a zero-terminated string into a new _xgrab() block.
+/*{{|desc: Duplicates a zero-terminated string into a new _xgrab() block. The copy runs guarded: a source
+      that cannot be read (a wrong pointer, a string with no terminator) does not bring the program down,
+      and no block is left allocated. A buffer given as a string, an array or an object has a known size
+      and is never read beyond it: the string ends at its first zero byte or at its last byte.
     | params:
-    - `pStr` Numeric - Source zero-terminated string pointer.
+    - `pStr` Numeric | Character | Array | Object - Source zero-terminated string: a pointer, a string, a
+      numeric array (packed as 32-bit integers, nested arrays flattened) or an object with _lock_().
 
-    Returns Numeric - Pointer to the duplicated string, or 0 when pStr is 0.
+    Returns Numeric - Pointer to the duplicated string, always a plain pointer whatever the form of pStr,
+      or 0 when pStr is 0; NIL when the source could not be read.
 
     |note: The returned pointer must be released with _xfree(). }}*/
 XPPRET XPPENTRY _XSTRDUP( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstrdup( (LPSTR) _parLong(pl,1)));
+   TXppParamList xpp( pl, 1 );
+   LPSTR pSrc = xpp[ 1 ]->LockStrEx();
+   LPSTR pNew = 0;
+   if( _xstrdup_guarded( pSrc, xpp[ 1 ]->ExLen_xbuffer(), &pNew ) ){ xpp[ 0 ]->PutLong( (LONG) pNew ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -1941,23 +2411,45 @@ OT4XB_API LPWSTR _xstrdupW(LPWSTR pStr )
 }
 /*{{end-c-function}}*/
 // -----------------------------------------------------------------------------------------------------------------
+// The guarded search lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _xstrat_guarded( LPSTR pSep, int cbSep, LPSTR pStr, int cbStr, int* pResult )
+{
+   BOOL ok = FALSE;
+   __try { pResult[ 0 ] = _xstrat( pSep, cbSep, pStr, cbStr ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _xstrat
             | syntax_: `_xstrat( pSep, nSepBytes, pStr, nStrBytes )`
             | category: memory/string
             | _kw_: _xstrat, Function
    }}*/
-/*{{|desc: Searches a byte sequence inside another byte sequence.
+/*{{|desc: Searches a byte sequence inside another byte sequence. The search runs guarded: memory that
+      cannot be read (a wrong pointer, or a length beyond the end of a buffer) does not bring the program
+      down. A buffer given as a string, an array or an object has a known size and is never read beyond
+      it: its length is cut to that size.
     | params:
-    - `pSep` Numeric - Pointer to the byte sequence to find.
+    - `pSep` Numeric | Character | Array | Object - The byte sequence to find: a pointer, a string, a
+      numeric array (packed as 32-bit integers, nested arrays flattened) or an object with _lock_().
     - `nSepBytes` Numeric - Length of the sequence to find.
-    - `pStr` Numeric - Pointer to the buffer to search.
+    - `pStr` Numeric | Character | Array | Object - The buffer to search, in the same forms.
     - `nStrBytes` Numeric - Length of the buffer to search.
 
-    Returns Numeric - Zero-based position of pSep inside pStr, or -1 when not found. }}*/
+    Returns Numeric - Zero-based position of pSep inside pStr, or -1 when not found; NIL when the buffers
+      could not be read. }}*/
 XPPRET XPPENTRY _XSTRAT( XppParamList pl )
 {
-   _retnl(pl,(LONG) _xstrat( (LPSTR) _parLong(pl,1), (int) _parLong(pl,2), (LPSTR) _parLong(pl,3),(int) _parLong(pl,4)));
+   TXppParamList xpp( pl, 4 );
+   LPSTR pSep   = xpp[ 1 ]->LockStrEx();
+   int   cbSep  = (int) xpp[ 2 ]->GetLong();
+   LPSTR pStr   = xpp[ 3 ]->LockStrEx();
+   int   cbStr  = (int) xpp[ 4 ]->GetLong();
+   int   result = -1;
+   if( cbSep > 0 ){ cbSep = (int) xpp[ 1 ]->ExLen_xClamp( (UINT) cbSep ); }   // a negative length is left to _xstrat()
+   if( cbStr > 0 ){ cbStr = (int) xpp[ 3 ]->ExLen_xClamp( (UINT) cbStr ); }
+   if( _xstrat_guarded( pSep, cbSep, pStr, cbStr, &result ) ){ xpp[ 0 ]->PutLong( result ); }
 }
 /*{{end-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -2269,22 +2761,48 @@ OT4XB_API int    _xsstrcmpi( LPSTR p1 , ULONG cb1 , LPSTR p2 , ULONG cb2)
 }
 /*{{end-c-function}}*/
 //-----------------------------------------------------------------------------------------------------------------------
+// The guarded compare lives in its own function: __try cannot share one with objects that have a destructor.
+static BOOL _bcmp_guarded( LPBYTE p1, LPBYTE p2, UINT cb, int* pResult )
+{
+   BOOL ok = FALSE;
+   __try { pResult[ 0 ] = _bcmp( p1, p2, cb ); ok = TRUE; }
+   __except( 1 ) { ok = FALSE; }
+   return ok;
+}
+//-----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
 /*{{function_: _bcmp
             | syntax_: `_bcmp( p1, p2, nBytes )`
             | category: memory
             | _kw_: _bcmp, Function
    }}*/
-/*{{|desc: Compares two memory buffers byte by byte.
+/*{{|desc: Compares two memory buffers byte by byte. The compare runs guarded: reading memory that cannot
+      be read (a wrong pointer, or nBytes beyond the end of a buffer) does not bring the program down.
+      A buffer given as a string, an array or an object has a known size and is never read beyond it:
+      when it holds fewer than nBytes bytes only the bytes both buffers have are compared, and if those
+      match the shorter buffer is the lower one.
     | params:
-    - `p1` Numeric - First buffer pointer.
-    - `p2` Numeric - Second buffer pointer.
+    - `p1` Numeric | Character | Array | Object - First buffer: a pointer, a string, a numeric array
+      (packed as 32-bit integers, nested arrays flattened) or an object with _lock_().
+    - `p2` Numeric | Character | Array | Object - Second buffer, in the same forms.
     - `nBytes` Numeric - Number of bytes to compare.
 
-    Returns Numeric - -1 when p1 is lower, 0 when both buffers match, and 1 when p1 is greater. }}*/
+    Returns Numeric - -1 when p1 is lower, 0 when both buffers match, and 1 when p1 is greater; NIL when
+      the buffers could not be read. }}*/
 XPPRET XPPENTRY _BCMP( XppParamList pl )
 {
-   _retnl(pl, _bcmp( (LPBYTE) _parLong(pl,1),(LPBYTE) _parLong(pl,2),(UINT) _parLong( pl,3,0)));
+   TXppParamList xpp( pl, 3 );
+   LPBYTE p1     = (LPBYTE) xpp[ 1 ]->LockStrEx();
+   LPBYTE p2     = (LPBYTE) xpp[ 2 ]->LockStrEx();
+   UINT   cb     = xpp[ 3 ]->GetDWord();
+   UINT   cb1    = xpp[ 1 ]->ExLen_xClamp( cb );
+   UINT   cb2    = xpp[ 2 ]->ExLen_xClamp( cb );
+   int    result = 0;
+   if( _bcmp_guarded( p1, p2, ( cb1 < cb2 ? cb1 : cb2 ), &result ) )
+   {
+      if( ( result == 0 ) && ( cb1 != cb2 ) ){ result = ( cb1 < cb2 ? -1 : 1 ); }   // the shorter buffer is the lower one
+      xpp[ 0 ]->PutLong( result );
+   }
 }
 /*{{end-function}}*/
 //-----------------------------------------------------------------------------------------------------------------------

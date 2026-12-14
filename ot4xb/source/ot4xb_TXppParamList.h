@@ -287,6 +287,14 @@ class OT4XB_API TXbCPItem : public T_ot4xb_base
        LPSTR           LockStrEx(BOOL bWrite = FALSE);
        /*{{|method_: `UINT ExLen( void )` | desc_: Bytes of the current lock. }}*/
        UINT            ExLen(void);
+       /*{{|method_: `UINT ExLen_xbuffer( void )` | desc_: Size of the buffer behind a value locked with
+          LockStrEx(): ExLen() for a string, an array or an object; 0xFFFFFFFF for a Numeric, which is a
+          plain pointer of unknown size. Call it after the lock. }}*/
+       UINT            ExLen_xbuffer(void);
+       /*{{|method_: `UINT ExLen_xClamp( UINT cb )` | desc_: **cb** cut to ExLen_xbuffer(): a count
+          of bytes that does not go beyond the locked buffer when its size is known, and **cb** as given
+          for a Numeric. Call it after the lock. }}*/
+       UINT            ExLen_xClamp(UINT cb);
        /*{{|method_: `LPSTR _LockStrEx_( BOOL bWrite = FALSE, DWORD nCntType = 0 )`
           | desc_: The bytes behind any value: a Character is locked (LockStr()); a Numeric is returned as a
             pointer, no lock; an array is packed into a temporary buffer, its numbers as integers, floats or

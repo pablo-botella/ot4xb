@@ -645,6 +645,11 @@ HWND TXbCPItem::GetHWND(void)
 //----------------------------------------------------------------------------------------------------------------------
 UINT TXbCPItem::ExLen(void) { return m_nLockLen; }
 // -----------------------------------------------------------------------------------------------------------------
+// A Numeric is a plain pointer: the size behind it is not known.
+UINT TXbCPItem::ExLen_xbuffer(void) { return (CheckType(XPP_NUMERIC) ? 0xFFFFFFFF : m_nLockLen); }
+// -----------------------------------------------------------------------------------------------------------------
+UINT TXbCPItem::ExLen_xClamp(UINT cb) { UINT n = ExLen_xbuffer(); return (cb < n ? cb : n); }
+// -----------------------------------------------------------------------------------------------------------------
 LPSTR TXbCPItem::LockStrEx(BOOL bWrite) { return _LockStrEx_(bWrite, 0); }
 // -----------------------------------------------------------------------------------------------------------------
 LPSTR TXbCPItem::RLockStrEx(void) { return _LockStrEx_(FALSE, 0); }
