@@ -485,6 +485,11 @@ _XPP_REG_FUN_( TCRITICALSECTION )                                   // SRC: TCri
 
 _XPP_REG_FUN_( TFILEWRITER  )                                       // SRC: TFileWriter.cpp
 
+_XPP_REG_FUN_( TKVPREADER  )                                        // SRC: kvp/TKvpReader_xb.cpp
+_XPP_REG_FUN_( TKVPREQUEST  )                                       // SRC: kvp/TKvpRequest_xb.cpp
+_XPP_REG_FUN_( TKVPRESPONSE  )                                      // SRC: kvp/TKvpResponse_xb.cpp
+_XPP_REG_FUN_( TKVPWRITER  )                                        // SRC: kvp/TKvpWriter_xb.cpp
+
 _XPP_REG_FUN_( TGXBSTACK      )                                     // SRC: TGStack.cpp
 
 _XPP_REG_FUN_( THDICTEX)                                            // SRC: THDict.cpp

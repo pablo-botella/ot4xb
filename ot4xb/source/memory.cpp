@@ -494,10 +494,12 @@ OT4XB_API void _exec_m_free( void * p)
     | params:
     - `n` UINT - Number of bytes to allocate.
 
-    Returns void * - Pointer to the zero-filled block. }}*/
+    Returns void * - Pointer to the zero-filled block. A failed allocation raises a STATUS_NO_MEMORY exception
+      instead of returning NULL. }}*/
 OT4XB_API void * _xgrab( UINT n)
 {
      void * p = malloc(n);
+     if( !p ){ RaiseException( STATUS_NO_MEMORY , 0 , 0 , 0 ); return 0; }
      ZeroMemory(p,n);
      InterlockedIncrement(&_xgrab_count_);
 #ifdef _DEBUG
@@ -523,10 +525,12 @@ OT4XB_API void * _xgrab( UINT n)
     - `pp` void * - Block to resize, or NULL to allocate a new one.
     - `n` UINT - New size in bytes.
 
-    Returns void * - Pointer to the resized block; it may have moved. }}*/
+    Returns void * - Pointer to the resized block; it may have moved. A failed allocation raises a STATUS_NO_MEMORY
+      exception instead of returning NULL. }}*/
 OT4XB_API void * _xgrow(void* pp  , UINT n)
 {
      void * p = realloc(pp,n);
+     if( !p && n ){ RaiseException( STATUS_NO_MEMORY , 0 , 0 , 0 ); }   // with n == 0 realloc releases the block and returns NULL
      return p;
 }
 /*{{end-c-function}}*/
@@ -597,14 +601,17 @@ OT4XB_API void* _xxgrowa(void* pp ,UINT nCurrent , UINT nNew , UINT nItemSize)
     | params:
     - `n` UINT - Number of bytes to allocate.
 
-    Returns void * - Pointer to the uninitialized block. }}*/
+    Returns void * - Pointer to the uninitialized block. A failed allocation raises a STATUS_NO_MEMORY
+      exception instead of returning NULL. }}*/
 OT4XB_API void * _mgrab( UINT n)
 {
+     void * p = malloc(n);
+     if( !p ){ RaiseException( STATUS_NO_MEMORY , 0 , 0 , 0 ); return 0; }
      InterlockedIncrement(&_xgrab_count_);
 #ifdef _DEBUG
      on_xwatch_thread(1);
 #endif
-     return malloc(n);
+     return p;
 }
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
@@ -618,11 +625,12 @@ OT4XB_API void * _mgrab( UINT n)
    }}*/
 /*{{|desc: Release memory allocated with _xgrab()
     | params:
-    - `p` void * - Block allocated with _xgrab().
+    - `p` void * - Block allocated with _xgrab(). NULL is ignored.
 
     Returns void }}*/
 OT4XB_API void _xfree( void * p)
 {
+   if( !p ){ return; }
    free(p);
    InterlockedDecrement(&_xgrab_count_);
 #ifdef _DEBUG
@@ -684,8 +692,14 @@ OT4XB_API UINT _mmsize(void* p){ return _msize(p);}
     - `pp` void * - Block to resize, or NULL.
     - `n` UINT - New size in bytes.
 
-    Returns void * - Pointer to the resized block. }}*/
-OT4XB_API void * _mgrow(void* pp  , UINT n){ return realloc(pp,n);}
+    Returns void * - Pointer to the resized block. A failed allocation raises a STATUS_NO_MEMORY
+      exception instead of returning NULL. }}*/
+OT4XB_API void * _mgrow(void* pp  , UINT n)
+{
+     void * p = realloc(pp,n);
+     if( !p && n ){ RaiseException( STATUS_NO_MEMORY , 0 , 0 , 0 ); }   // with n == 0 realloc releases the block and returns NULL
+     return p;
+}
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
 /*{{begin-c-function}}*/
@@ -702,8 +716,14 @@ OT4XB_API void * _mgrow(void* pp  , UINT n){ return realloc(pp,n);}
     - `nItems` UINT - Number of items.
     - `nItemSize` UINT - Size of one item in bytes.
 
-    Returns void * - Pointer to the zero-filled block. }}*/
-OT4XB_API void * _mcgrab(UINT nItems , UINT nItemSize ){ return calloc(nItems , nItemSize );}
+    Returns void * - Pointer to the zero-filled block. A failed allocation raises a STATUS_NO_MEMORY
+      exception instead of returning NULL. }}*/
+OT4XB_API void * _mcgrab(UINT nItems , UINT nItemSize )
+{
+     void * p = calloc(nItems , nItemSize );
+     if( !p ){ RaiseException( STATUS_NO_MEMORY , 0 , 0 , 0 ); }
+     return p;
+}
 /*{{end-c-function}}*/
 //----------------------------------------------------------------------------------------------------------------------
 /*{{begin-function}}*/
@@ -1609,11 +1629,11 @@ OT4XB_API LPWSTR _xstrcpyW(LPWSTR pDest, LPWSTR pSrc)
       return value already carries it and the parameter can be left out. Receives a
       number of bytes, zero-based and counted from the first byte of pDest: the position where the
       copy ended. It is not a pointer and not a 1-based Xbase++ string position.
-      - Whole copy: the number of bytes copied, terminator not counted, which is the position of the
+      Whole copy: the number of bytes copied, terminator not counted, which is the position of the
         zero byte written. Copying "abc" gives 3; copying an empty string gives 0.
-      - Copy cut because a pDest of known size was full: the size of that buffer; no zero byte was
+      Copy cut because a pDest of known size was full: the size of that buffer; no zero byte was
         written.
-      - Copy that could not be done (unreadable or unwritable memory): the variable is left as it was.
+      Copy that could not be done (unreadable or unwritable memory): the variable is left as it was.
       It is set for every form of pDest, pointer or not.
 
     Returns Numeric - When pDest is a pointer: the pointer to the terminating zero written in the
@@ -1946,9 +1966,9 @@ static BOOL _xstpchr_guarded( LPSTR p, UINT cb, CHAR ch, UINT* pOffset, BOOL* pF
       return value already carries it and the parameter can be left out. Receives a
       number of bytes, zero-based and counted from the first byte of pStr: the position of the first
       xChar. It is not a pointer and not a 1-based Xbase++ string position.
-      - Found: its position; 0 when it is the first byte. Looking for "c" in "abc" gives 2.
-      - Not found before the final zero (or before the end of a buffer of known size): -1.
-      - Buffer that could not be read: the variable is left as it was.
+      Found: its position; 0 when it is the first byte. Looking for "c" in "abc" gives 2.
+      Not found before the final zero (or before the end of a buffer of known size): -1.
+      Buffer that could not be read: the variable is left as it was.
       It is set for every form of pStr, pointer or not.
 
     Returns Numeric - When pStr is a pointer: the pointer to the character, which is pStr +
@@ -2039,10 +2059,10 @@ static BOOL _xstpblk_guarded( LPSTR p, UINT cb, UINT* pOffset )
       number of bytes, zero-based and counted from the first byte of pStr: the position of the first
       character that is not a TAB, a space, a CR or a LF, which is also the number of blanks skipped.
       It is not a pointer and not a 1-based Xbase++ string position.
-      - String that starts with no blank: 0. For "  abc" it is 2.
-      - String of blanks only: the position of its final zero; in a buffer of known size with no zero
+      String that starts with no blank: 0. For "  abc" it is 2.
+      String of blanks only: the position of its final zero; in a buffer of known size with no zero
         byte, the size of the buffer.
-      - Buffer that could not be read: the variable is left as it was.
+      Buffer that could not be read: the variable is left as it was.
       It is set for every form of pStr, pointer or not, and there is no "not found" value: there is
       always a position.
 

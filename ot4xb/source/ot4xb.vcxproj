@@ -1,6 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.props" Condition="Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.props')" />
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
       <Configuration>Debug</Configuration>
@@ -223,6 +222,12 @@
     <ClCompile Include="ot4xb_vtran.cpp" />
     <ClCompile Include="ot4xb_xstream_t.cpp" />
     <ClCompile Include="PeekPoke.cpp" />
+    <ClCompile Include="kvp\TKvpReader.cpp" />
+    <ClCompile Include="kvp\TKvpReader_xb.cpp" />
+    <ClCompile Include="kvp\TKvpRequest_xb.cpp" />
+    <ClCompile Include="kvp\TKvpResponse_xb.cpp" />
+    <ClCompile Include="kvp\TKvpWriter.cpp" />
+    <ClCompile Include="kvp\TKvpWriter_xb.cpp" />
     <ClCompile Include="PointerEx.cpp" />
     <ClCompile Include="PointerEx_internal.cpp" />
     <ClCompile Include="resource_tool_base_t.cpp" />
@@ -265,6 +270,7 @@
     <ClInclude Include="CRC32.HPP" />
     <ClInclude Include="disphelper.hpp" />
     <ClInclude Include="gdiplus_helper.h" />
+    <ClInclude Include="kvp\kvpack.h" />
     <ClInclude Include="ndtg_internal.hpp" />
     <ClInclude Include="ot4xb_api.h" />
     <ClInclude Include="ot4xb_base32.h" />
@@ -346,7 +352,6 @@
     <None Include="ot4xb.xbmac" />
     <None Include="ot4xbCpp.def" />
     <None Include="ot4xb_extract_all.bat" />
-    <None Include="packages.config" />
     <None Include="..\ot4xb.ot4xb-tool" />
     <None Include="..\ot4xb.ot4xb-tool.user" />
   </ItemGroup>
@@ -355,13 +360,5 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
-    <Import Project="..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.targets" Condition="Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.targets')" />
   </ImportGroup>
-  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
-    <PropertyGroup>
-      <ErrorText>This project references NuGet package(s) that are missing on this computer. Use NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105. The missing file is {0}.</ErrorText>
-    </PropertyGroup>
-    <Error Condition="!Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.props')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.props'))" />
-    <Error Condition="!Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\Microsoft.Windows.CppWinRT.2.0.210806.1\build\native\Microsoft.Windows.CppWinRT.targets'))" />
-  </Target>
 </Project>

@@ -27,6 +27,9 @@
     <Filter Include="argon2">
       <UniqueIdentifier>{64851e0b-3b4a-452f-92ec-5fe4cacee1a3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="kvp">
+      <UniqueIdentifier>{7d293231-c4fb-4204-9137-ab673a56153f}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="array2dbf.cpp">
@@ -284,6 +287,24 @@
     <ClCompile Include="argon2\opt.c">
       <Filter>argon2</Filter>
     </ClCompile>
+    <ClCompile Include="kvp\TKvpReader.cpp">
+      <Filter>kvp</Filter>
+    </ClCompile>
+    <ClCompile Include="kvp\TKvpReader_xb.cpp">
+      <Filter>kvp</Filter>
+    </ClCompile>
+    <ClCompile Include="kvp\TKvpRequest_xb.cpp">
+      <Filter>kvp</Filter>
+    </ClCompile>
+    <ClCompile Include="kvp\TKvpResponse_xb.cpp">
+      <Filter>kvp</Filter>
+    </ClCompile>
+    <ClCompile Include="kvp\TKvpWriter.cpp">
+      <Filter>kvp</Filter>
+    </ClCompile>
+    <ClCompile Include="kvp\TKvpWriter_xb.cpp">
+      <Filter>kvp</Filter>
+    </ClCompile>
     <ClCompile Include="ot4xb_argon2.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -292,6 +313,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="kvp\kvpack.h">
+      <Filter>kvp</Filter>
+    </ClInclude>
     <ClInclude Include="CRC32.HPP">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -418,31 +442,9 @@
     </None>
     <None Include="ot4xb.VersionInfo" />
     <None Include="ot4xb.xbmac" />
-    <None Include="postbuild_debug.bat">
-      <Filter>bat</Filter>
-    </None>
-    <None Include="postbuild_release.bat">
-      <Filter>bat</Filter>
-    </None>
-    <None Include="prebuild_debug.bat">
-      <Filter>bat</Filter>
-    </None>
-    <None Include="prebuild_release.bat">
-      <Filter>bat</Filter>
-    </None>
     <None Include="cpp.hint" />
-    <None Include="packages.config" />
-    <None Include="__mk_package.bat">
-      <Filter>bat</Filter>
-    </None>
-    <None Include="__mklib.bat">
-      <Filter>bat</Filter>
-    </None>
     <None Include="ot4xb_extract_all.bat">
       <Filter>bat</Filter>
-    </None>
-    <None Include="ot4xb_ch_doc_only.cpp">
-      <Filter>Source Files</Filter>
     </None>
     <None Include="ch\apiset_constants.ch">
       <Filter>ch</Filter>
@@ -555,6 +557,8 @@
     <None Include="ch\WinUser_constants.ch">
       <Filter>ch</Filter>
     </None>
+    <None Include="..\ot4xb.ot4xb-tool" />
+    <None Include="..\ot4xb.ot4xb-tool.user" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="disphelper_readme.txt" />

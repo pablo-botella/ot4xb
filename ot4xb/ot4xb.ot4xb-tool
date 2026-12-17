@@ -138,6 +138,33 @@
 					},
 					{
 						"in": [
+							"<src>/kvp/*.cpp",
+							"<src>/kvp/*.h"
+						],
+						"out": "/source/kvp",
+						"clean_doc_comments": true
+					},
+					{
+						"in": [
+							"<src>/argon2/*.c",
+							"<src>/argon2/*.h",
+							"<src>/argon2/*.md"
+						],
+						"out": "/source/argon2"
+					},
+					{
+						"in": [
+							"<src>/argon2/blake2/*.c",
+							"<src>/argon2/blake2/*.h"
+						],
+						"out": "/source/argon2/blake2"
+					},
+					{
+						"tree": "<src>/rapidjson",
+						"out": "/source/rapidjson"
+					},
+					{
+						"in": [
 							"<src>/ch/*.ch"
 						],
 						"out": "/source/ch",

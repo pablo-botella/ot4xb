@@ -54,7 +54,8 @@ OT4XB_API  LPWSTR mb2w( LPSTR pu ,int cb ,int* pcc , UINT nAcp , DWORD nFlags)
     - `pAnsi` LPSTR - Source ANSI string. NULL returns NULL.
     - `cb` int - Byte length of pAnsi, or -1 when zero-terminated (the terminator is not counted).
 
-    Returns BSTR - Newly allocated BSTR. Release it with SysFreeString() when no longer needed. }}*/
+    Returns BSTR - Newly allocated BSTR. Release it with SysFreeString() when no longer needed. A failed
+      allocation raises a STATUS_NO_MEMORY exception. }}*/
 OT4XB_API BSTR pAnsi2BSTR( LPSTR pAnsi , int cb)
 {
    int    cc = 0;
@@ -63,6 +64,7 @@ OT4XB_API BSTR pAnsi2BSTR( LPSTR pAnsi , int cb)
    if( cb == -1 ) cb = lstrlenA(pAnsi);
    cc = MultiByteToWideChar(CP_ACP,0,pAnsi,(int)cb,0,0);
    pw = (LPWSTR) SysAllocStringLen(0,cc);
+   if( !pw ){ RaiseException( STATUS_NO_MEMORY , 0 , 0 , 0 ); return 0; }
    ZeroMemory(pw,(cc*2));
    cc = MultiByteToWideChar(CP_ACP,0,pAnsi,(int)cb,pw,cc+1);
    return (BSTR) pw;

@@ -5,9 +5,11 @@ copied from its owners' repository:
 
 https://github.com/P-H-C/phc-winner-argon2
 
-The copy was taken from the master branch (snapshot added to this
-project on 2025-01-14; the last upstream tagged release at that time
-was 20190702). The upstream layout was flattened when copying: the
+The copy corresponds exactly to commit
+f57e61e19229e23c4445b85494dbf7c07de721cb of 2021-06-25, the head of
+master when it was checked on 2026-12-16 (snapshot added to this
+project on 2025-01-14; the last upstream tagged release is 20190702).
+No file was modified, line endings aside. The upstream layout was flattened when copying: the
 contents of src/ and src/blake2/ went to argon2/ and argon2/blake2/,
 the public header include/argon2.h went to argon2/argon2.h, and the
 upstream README.md is kept as argon2/README.md.

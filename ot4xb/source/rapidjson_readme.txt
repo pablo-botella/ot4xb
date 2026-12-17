@@ -6,9 +6,9 @@ library, taken from the master branch of its owners' repository:
 https://github.com/Tencent/rapidjson
 
 The copy corresponds exactly to commit
-24b5e7a8b27f42fa16b96fc70aade9106cf7102f of 2025-02-05
-("Fix out of bounds read with kParseValidateEncodingFlag"), the
-head of master when it was copied on 2026-08-20. RapidJSON is a
+297637bc0a0f00dc504dbc1a47ebdaa577f8ae19 of 2026-10-29
+("Fix integer overflow in Writer::WriteString for long strings"),
+the head of master when it was copied on 2026-12-16. RapidJSON is a
 header-only C++ library: this folder is the include/rapidjson/
 tree of that commit. No file was modified, except that line
 endings were converted from LF to CRLF, which is this project's

@@ -1402,6 +1402,119 @@ _XPP_REG_FUN_( FT64_FROM_EXCELTIME)
 }
 /*{{end-function}}*/
 // -----------------------------------------------------------------------------------------------------------------
+namespace filetime64_ns
+{
+   static void SetValue( XppParamList pl ) // ::SetValue( 1Self, 2v )
+   {
+      TXppParamList xpp( pl , 2 );
+      FILETIME      ft = { 0 , 0 };
+      LARGE_INTEGER li;
+
+      li.QuadPart = 0;
+      if( xpp[2]->CheckType( XPP_NUMERIC ) )
+      {
+         li.QuadPart = xpp[2]->GetQWord();
+         if( li.QuadPart )
+         {
+            ft.dwLowDateTime  = li.LowPart;
+            ft.dwHighDateTime = (DWORD) li.HighPart;
+         }
+         else { ft64_now( &ft ); }                             // 0 -> now, UTC
+      }
+      else if( xpp[2]->CheckType( XPP_CHARACTER ) )
+      {
+         ULONG cb = 0;
+         LPSTR ps = xpp[2]->LockStr( &cb );
+         LONG  n  = (LONG) cb;
+         if( ps && ( n > 8 ) ) { ft64_SetTs( &ft , ps , 0 ); } // timestamp
+         else if( ps && ( n == 8 ) )
+         {
+            if( lpstr_cb_t( ps , n ).d( 8 ) ) { ft64_SetTs( &ft , ps , 0 ); }                            // ds
+            else if( memcmp( ps , "        " , 8 ) ) { _bcopy( (LPBYTE) &ft , (LPBYTE) ps , sizeof( FILETIME ) ); } // binary
+         }
+      }                                                        // shorter or 8 spaces: null date
+      else if( xpp[2]->CheckType( XPP_DATE ) )
+      {
+         SYSTEMTIME st;
+         BOOL bByRef = FALSE;
+         ContainerHandle con = _conParam( pl , 2 , &bByRef );
+         ZeroMemory( &st , sizeof( SYSTEMTIME ) );
+         _conGetDateAsSystemTime( con , &st );
+         if( !bByRef ) { _conRelease( con ); }
+         if( st.wDay > 0 ) { SystemTimeToFileTime( &st , &ft ); }
+      }
+      else if( xpp[2]->CheckType( XPP_OBJECT ) )
+      {
+         FILETIME* pft2 = (FILETIME*) xpp[2]->RLockStrEx();    // extended pointer
+         UINT      cb2  = xpp[2]->ExLen();                     // 0: the object does not know its size
+         BOOL      bOk  = ( pft2 && ( ( cb2 == 0 ) || ( cb2 >= sizeof( FILETIME ) ) ) );
+         if( bOk ) { ft = *pft2; }
+         xpp[2]->UnLockStrEx();
+         if( !bOk ) { return; }
+      }
+      else if( xpp[2]->CheckType( XPP_ARRAY ) )
+      {
+         ContainerHandle cona  = xpp[2]->con();
+         ULONG           type1 = 0;
+         ULONG           type2 = 0;
+         if( _conGetArrayLen( cona ) == 2 )
+         {
+            _conTypeA( cona , &type1 , 1 , 0 );
+            _conTypeA( cona , &type2 , 2 , 0 );
+         }
+         if( ( type1 & XPP_NUMERIC ) && ( type2 & XPP_NUMERIC ) ) // { low , high }
+         {
+            li.QuadPart = xpp[2]->GetQWord();
+            ft.dwLowDateTime  = li.LowPart;
+            ft.dwHighDateTime = (DWORD) li.HighPart;
+         }
+         else if( type1 & XPP_DATE )                           // { date , time }
+         {
+            SYSTEMTIME      st;
+            ContainerHandle con = _conNew( NULLCONTAINER );
+            ZeroMemory( &st , sizeof( SYSTEMTIME ) );
+            _conArrayGet( cona , con , 1 , 0 );
+            _conGetDateAsSystemTime( con , &st );
+            if( st.wDay > 0 )
+            {
+               _conArrayGet( cona , con , 2 , 0 );
+               if( type2 & XPP_CHARACTER )                     // HH:MM:SS.mmm
+               {
+                  char  sz[32];
+                  ULONG cb = 0;
+                  int   n  = 9;
+                  ZeroMemory( sz , sizeof( sz ) );
+                  _conGetCL( con , &cb , sz , 13 );
+                  sz[2] = sz[5] = sz[8] = sz[12] = 0;
+                  for( ; n < 12; n++ ) { if( !sz[n] ) { sz[n] = '0'; } }
+                  st.wHour         = (WORD) atoi( sz );
+                  st.wMinute       = (WORD) atoi( sz + 3 );
+                  st.wSecond       = (WORD) atoi( sz + 6 );
+                  st.wMilliseconds = (WORD) atoi( sz + 9 );
+               }
+               else if( type2 & XPP_NUMERIC )                  // seconds after midnight
+               {
+                  double nd = 0;
+                  _conGetND( con , &nd );
+                  LONG nl = (LONG) ( nd * 1000.00 );
+                  st.wHour         = (WORD) ( nl / 3600000 ); nl = ( nl % 3600000 );
+                  st.wMinute       = (WORD) ( nl / 60000 );   nl = ( nl % 60000 );
+                  st.wSecond       = (WORD) ( nl / 1000 );
+                  st.wMilliseconds = (WORD) ( nl % 1000 );
+               }
+               SystemTimeToFileTime( &st , &ft );
+            }
+            _conRelease( con );
+         }
+         else { return; }
+      }
+      else { return; }                                         // NIL and the rest: untouched
+
+      FILETIME* pft = (FILETIME*) xpp[1]->WLockStrEx();
+      if( pft && ( xpp[1]->ExLen() >= sizeof( FILETIME ) ) ) { *pft = ft; }
+   }
+}
+// -----------------------------------------------------------------------------------------------------------------
 /*{{begin-class}}*/
 /*{{class-name_: FILETIME64
             | _slug_: filetime64
@@ -1456,6 +1569,16 @@ XPPRET XPPENTRY wapist_FILETIME64( XppParamList pl )
                | desc_: Stores a timestamp string, a FILETIME64 object or now, by flags.
       }}*/
       pc->MethodCB("SetTimeStamp","{|s,c,sh,flags| ft64_SetTs(s,c,@sh,flags),s}");
+      /*{{|method_: - `METHOD SetValue( xValue )`
+               | return: Self
+               | desc_: Stores a value by its type. Numeric: 0 stores the current time in UTC, any other number is the
+                 64-bit value. Character: more than 8 bytes is a timestamp string, 8 digits a YYYYMMDD date, any other
+                 8 bytes the binary value; a shorter string or 8 spaces is a null date. Date: that day at 00:00, or a
+                 null date when empty. Array: {nLow, nHigh}, or {dDate, uTime} with uTime as HH:MM:SS.mmm or seconds
+                 after midnight. Object: its first 8 bytes, read as an extended pointer. A null date stores 0. NIL and any
+                 other type leave the value untouched.
+      }}*/
+      pc->Method_cbbs("SetValue","{|s,v| XbFpCall(%i,s,v),s}", ::filetime64_ns::SetValue );
       /*{{|method_: - `METHOD _GetTimeStamp_( [cFormat] )`
                | return: Character
                | desc_: Formats the value with a printf-style format.

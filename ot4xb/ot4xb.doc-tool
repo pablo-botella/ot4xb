@@ -175,6 +175,7 @@
 		"<src>/*.c",
 		"<src>/*.h",
 		"<src>/*.hpp",
+		"<src>/kvp/*.*",
 		"<src>/ch/ot4xb.ch",
 		"<src>/ch/*.*",
 		"<src>/moredoc/post/*.*"
