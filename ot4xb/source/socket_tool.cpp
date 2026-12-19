@@ -14,7 +14,7 @@
 // -----------------------------------------------------------------------------------------------------------------
 BEGIN_EXTERN_C
 // -----------------------------------------------------------------------------------------------------------------
-// TCP, the side that listens (IPv4). Connecting, sending and receiving are in ot4xb_socket.cpp
+// TCP. Sending is in ot4xb_socket.cpp
 // -----------------------------------------------------------------------------------------------------------------
 /*{{begin-c-function}}*/
 /*{{c-function_: ot4xb_sock_startup
@@ -101,7 +101,9 @@ OT4XB_API SOCKET __cdecl ot4xb_sock_listen( LPSTR ip, int port, int backlog )
        ioctlsocket( s, FIONBIO, &nNonBlocking ) != 0 ||
        bind( s, (sockaddr*) &sa, sizeof( sa ) ) != 0 || listen( s, backlog ) != 0 )
    {
+      int nError = WSAGetLastError();                             // closesocket() forgets it
       closesocket( s );
+      WSASetLastError( nError );
       return INVALID_SOCKET;
    }
    return s;
@@ -173,6 +175,71 @@ OT4XB_API int __cdecl ot4xb_sock_accept( SOCKET s, int ms, SOCKET* ps )
 /*{{end-c-function}}*/
 // -----------------------------------------------------------------------------------------------------------------
 /*{{begin-c-function}}*/
+/*{{c-function_: ot4xb_sock_connect
+            | syntax_: `SOCKET ot4xb_sock_connect( LPSTR host, int port, int ms )`
+            | header: ot4xb_c_exported.h
+            | category: c-api/socket
+            | mangled-name: ot4xb_sock_connect
+            | _kw_: ot4xb_sock_connect, Function
+   }}*/
+/*{{|desc: Connects to a TCP server, trying every address of the host in turn. The socket is blocking, sends
+      small blocks without delay (TCP_NODELAY) and is not inherited by child processes.
+    | params:
+    - `host` LPSTR - Name or address of the server, IPv4 or IPv6.
+    - `port` int - TCP port.
+    - `ms` int - Milliseconds for all the addresses. The resolution of a name is not covered by it.
+
+    Returns SOCKET - The connection, or INVALID_SOCKET when it fails: WSAGetLastError() gives WSAETIMEDOUT or
+      the error. Release it with ot4xb_sock_close(). }}*/
+OT4XB_API SOCKET __cdecl ot4xb_sock_connect( LPSTR host, int port, int ms )
+{
+   ULONGLONG qwStart = GetTickCount64();
+   addrinfo  hints = { 0 };
+   addrinfo* pFirst = 0;
+   addrinfo* p = 0;
+   char      szPort[ 16 ] = { 0 };
+   BOOL      bNoDelay = TRUE;
+   SOCKET    s = INVALID_SOCKET;
+   int       nError = 0;
+
+   hints.ai_family   = AF_UNSPEC;
+   hints.ai_socktype = SOCK_STREAM;
+   hints.ai_protocol = IPPROTO_TCP;
+   wsprintfA( szPort, "%i", port );
+   nError = getaddrinfo( host, szPort, &hints, &pFirst );
+   if( nError != 0 ){ WSASetLastError( nError ); return INVALID_SOCKET; }
+   nError = WSAHOST_NOT_FOUND;
+   for( p = pFirst; p && s == INVALID_SOCKET; p = p->ai_next )
+   {
+      ULONGLONG qwElapsed = GetTickCount64() - qwStart;
+      int       nLeft = ( ms > 0 && qwElapsed < (ULONGLONG) ms ) ? ms - (int) qwElapsed : 0;
+      u_long    nNonBlocking = 1;
+
+      s = socket( p->ai_family, p->ai_socktype, p->ai_protocol );
+      if( s == INVALID_SOCKET ){ nError = WSAGetLastError(); continue; }
+      SetHandleInformation( (HANDLE) s, HANDLE_FLAG_INHERIT, 0 );
+      ioctlsocket( s, FIONBIO, &nNonBlocking );
+      nError = ( connect( s, p->ai_addr, (int) p->ai_addrlen ) == 0 ) ? 0 : WSAGetLastError();
+      if( nError == WSAEWOULDBLOCK )
+      {
+         int n = wsa_select( s, nLeft, 2 | 4 );             // writable: connected. error: refused
+         int cb = sizeof( nError );
+         if( n < 0 ){ nError = WSAGetLastError(); }
+         else if( n == 0 ){ nError = WSAETIMEDOUT; }
+         else if( getsockopt( s, SOL_SOCKET, SO_ERROR, (char*) &nError, &cb ) != 0 ){ nError = WSAGetLastError(); }
+      }
+      if( nError != 0 ){ closesocket( s ); s = INVALID_SOCKET; continue; }
+      nNonBlocking = 0;
+      ioctlsocket( s, FIONBIO, &nNonBlocking );
+      setsockopt( s, IPPROTO_TCP, TCP_NODELAY, (char*) &bNoDelay, sizeof( bNoDelay ) );
+   }
+   freeaddrinfo( pFirst );
+   if( s == INVALID_SOCKET ){ WSASetLastError( nError ); }
+   return s;
+}
+/*{{end-c-function}}*/
+// -----------------------------------------------------------------------------------------------------------------
+/*{{begin-c-function}}*/
 /*{{c-function_: ot4xb_sock_recv
             | syntax_: `int ot4xb_sock_recv( SOCKET s, LPSTR p, int cb, int ms )`
             | header: ot4xb_c_exported.h
@@ -191,7 +258,8 @@ OT4XB_API int __cdecl ot4xb_sock_accept( SOCKET s, int ms, SOCKET* ps )
       arrived.
 
     Returns int - 1 when the cb bytes are in p, 0 when the peer closed before the first one, -1 when the
-      time ran out, the connection was cut halfway or it failed. }}*/
+      time ran out, the connection was cut halfway or it failed: WSAGetLastError() gives WSAETIMEDOUT,
+      WSAECONNRESET or the error. }}*/
 OT4XB_API int __cdecl ot4xb_sock_recv( SOCKET s, LPSTR p, int cb, int ms )
 {
    ULONGLONG qwStart = GetTickCount64();
@@ -202,9 +270,11 @@ OT4XB_API int __cdecl ot4xb_sock_recv( SOCKET s, LPSTR p, int cb, int ms )
       ULONGLONG qwElapsed = GetTickCount64() - qwStart;
       int       nLeft = ( ms > 0 && qwElapsed < (ULONGLONG) ms ) ? ms - (int) qwElapsed : 0;
       int       n = wsa_select( s, nLeft, 1 );
+      if( n == 0 ){ WSASetLastError( WSAETIMEDOUT ); }
       if( n <= 0 ){ return -1; }
       n = recv( s, p + nDone, cb - nDone, 0 );
-      if( n == 0 ){ return nDone ? -1 : 0; }
+      if( n == 0 && nDone ){ WSASetLastError( WSAECONNRESET ); return -1; }
+      if( n == 0 ){ return 0; }
       if( n < 0 )
       {
          if( WSAGetLastError() == WSAEWOULDBLOCK ){ continue; }

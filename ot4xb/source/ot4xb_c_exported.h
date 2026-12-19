@@ -538,6 +538,25 @@ int    OT4XB_API wsa_receive_data( SOCKET s, LPBYTE buffer, int buffer_size, int
 SOCKET OT4XB_API get_connected_socket( LPSTR host, int port );
 SOCKET OT4XB_API get_connected_socket2( LPSTR host, int port, LPSTR bind_ip );
 int    OT4XB_API socks5_ssc_connect( SOCKET s, LPSTR host, int port, LPSTR user, LPSTR pwd, DWORD flags, void** keep_response );
+// socket_tool.cpp
+BOOL   OT4XB_API __cdecl ot4xb_sock_startup( void );
+void   OT4XB_API __cdecl ot4xb_sock_cleanup( void );
+void   OT4XB_API __cdecl ot4xb_sock_close( SOCKET s );
+SOCKET OT4XB_API __cdecl ot4xb_sock_listen( LPSTR ip, int port, int backlog );
+int    OT4XB_API __cdecl ot4xb_sock_port( SOCKET s );
+int    OT4XB_API __cdecl ot4xb_sock_accept( SOCKET s, int ms, SOCKET* ps );
+SOCKET OT4XB_API __cdecl ot4xb_sock_connect( LPSTR host, int port, int ms );
+int    OT4XB_API __cdecl ot4xb_sock_recv( SOCKET s, LPSTR p, int cb, int ms );
+BOOL   OT4XB_API __cdecl ot4xb_sock_send_timeout( SOCKET s, DWORD ms );
+// pipe_tool.cpp
+HANDLE OT4XB_API __cdecl ot4xb_pipe_listen( LPSTR name, DWORD cbBuffer, BOOL bFirst );
+int    OT4XB_API __cdecl ot4xb_pipe_accept( HANDLE h, int ms );
+HANDLE OT4XB_API __cdecl ot4xb_pipe_connect( LPSTR name, int ms );
+int    OT4XB_API __cdecl ot4xb_pipe_wait( HANDLE h, int ms );
+int    OT4XB_API __cdecl ot4xb_pipe_recv( HANDLE h, LPSTR p, int cb, int ms );
+BOOL   OT4XB_API __cdecl ot4xb_pipe_send( HANDLE h, LPSTR p, int cb, int ms );
+void   OT4XB_API __cdecl ot4xb_pipe_disconnect( HANDLE h );
+void   OT4XB_API __cdecl ot4xb_pipe_close( HANDLE h );
 // PeekPoke.cpp
 int    OT4XB_API __cdecl ot4xb_peek_safe( LPBYTE p_from, int cb_to_read, LPBYTE p_out, int cb_out );
 // string.cpp

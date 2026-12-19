@@ -490,6 +490,10 @@ _XPP_REG_FUN_( TKVPREQUEST  )                                       // SRC: kvp/
 _XPP_REG_FUN_( TKVPRESPONSE  )                                      // SRC: kvp/TKvpResponse_xb.cpp
 _XPP_REG_FUN_( TKVPWRITER  )                                        // SRC: kvp/TKvpWriter_xb.cpp
 
+_XPP_REG_FUN_( TKVRPCCLIENT )                                       // SRC: kvrpc/TKvrpcClient_xb.cpp
+_XPP_REG_FUN_( TKVRPCCONNECTION )                                   // SRC: kvrpc/TKvrpcConnection_xb.cpp
+_XPP_REG_FUN_( TKVRPCLISTENER )                                     // SRC: kvrpc/TKvrpcListener_xb.cpp
+
 _XPP_REG_FUN_( TGXBSTACK      )                                     // SRC: TGStack.cpp
 
 _XPP_REG_FUN_( THDICTEX)                                            // SRC: THDict.cpp

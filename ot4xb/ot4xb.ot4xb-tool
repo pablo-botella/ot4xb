@@ -146,6 +146,14 @@
 					},
 					{
 						"in": [
+							"<src>/kvrpc/*.cpp",
+							"<src>/kvrpc/*.h"
+						],
+						"out": "/source/kvrpc",
+						"clean_doc_comments": true
+					},
+					{
+						"in": [
 							"<src>/argon2/*.c",
 							"<src>/argon2/*.h",
 							"<src>/argon2/*.md"

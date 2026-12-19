@@ -30,6 +30,9 @@
     <Filter Include="kvp">
       <UniqueIdentifier>{7d293231-c4fb-4204-9137-ab673a56153f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="kvrpc">
+      <UniqueIdentifier>{f5f445fd-7600-418b-846c-ef125ed46ed8}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="array2dbf.cpp">
@@ -305,6 +308,27 @@
     <ClCompile Include="kvp\TKvpWriter_xb.cpp">
       <Filter>kvp</Filter>
     </ClCompile>
+    <ClCompile Include="kvrpc\TKvrpcClient_xb.cpp">
+      <Filter>kvrpc</Filter>
+    </ClCompile>
+    <ClCompile Include="kvrpc\TKvrpcConnection.cpp">
+      <Filter>kvrpc</Filter>
+    </ClCompile>
+    <ClCompile Include="kvrpc\TKvrpcConnection_xb.cpp">
+      <Filter>kvrpc</Filter>
+    </ClCompile>
+    <ClCompile Include="kvrpc\TKvrpcListener.cpp">
+      <Filter>kvrpc</Filter>
+    </ClCompile>
+    <ClCompile Include="kvrpc\TKvrpcListener_xb.cpp">
+      <Filter>kvrpc</Filter>
+    </ClCompile>
+    <ClCompile Include="pipe_tool.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="socket_tool.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ot4xb_argon2.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -315,6 +339,9 @@
   <ItemGroup>
     <ClInclude Include="kvp\kvpack.h">
       <Filter>kvp</Filter>
+    </ClInclude>
+    <ClInclude Include="kvrpc\kvrpc.h">
+      <Filter>kvrpc</Filter>
     </ClInclude>
     <ClInclude Include="CRC32.HPP">
       <Filter>Header Files</Filter>

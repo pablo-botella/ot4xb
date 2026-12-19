@@ -216,6 +216,7 @@
     <ClCompile Include="ot4xb_vb_regexp.cpp" />
     <ClCompile Include="ot4xb_register.cpp" />
     <ClCompile Include="ot4xb_socket.cpp" />
+    <ClCompile Include="socket_tool.cpp" />
     <ClCompile Include="ot4xb_sqlstr.cpp" />
     <ClCompile Include="ot4xb_statistics.cpp" />
     <ClCompile Include="ot4xb_variant.cpp" />
@@ -228,6 +229,12 @@
     <ClCompile Include="kvp\TKvpResponse_xb.cpp" />
     <ClCompile Include="kvp\TKvpWriter.cpp" />
     <ClCompile Include="kvp\TKvpWriter_xb.cpp" />
+    <ClCompile Include="kvrpc\TKvrpcClient_xb.cpp" />
+    <ClCompile Include="kvrpc\TKvrpcConnection.cpp" />
+    <ClCompile Include="kvrpc\TKvrpcConnection_xb.cpp" />
+    <ClCompile Include="kvrpc\TKvrpcListener.cpp" />
+    <ClCompile Include="kvrpc\TKvrpcListener_xb.cpp" />
+    <ClCompile Include="pipe_tool.cpp" />
     <ClCompile Include="PointerEx.cpp" />
     <ClCompile Include="PointerEx_internal.cpp" />
     <ClCompile Include="resource_tool_base_t.cpp" />
@@ -271,6 +278,7 @@
     <ClInclude Include="disphelper.hpp" />
     <ClInclude Include="gdiplus_helper.h" />
     <ClInclude Include="kvp\kvpack.h" />
+    <ClInclude Include="kvrpc\kvrpc.h" />
     <ClInclude Include="ndtg_internal.hpp" />
     <ClInclude Include="ot4xb_api.h" />
     <ClInclude Include="ot4xb_base32.h" />

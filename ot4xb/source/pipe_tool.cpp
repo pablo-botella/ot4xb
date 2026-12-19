@@ -4,6 +4,7 @@
 //  Author: Pablo Botella Navarro ( http://www.xbwin.com )   -
 //------------------------------------------------------------
 #include <ot4xb_api.h>
+#include <sddl.h>
 // -----------------------------------------------------------------------------------------------------------------
 BEGIN_EXTERN_C
 // -----------------------------------------------------------------------------------------------------------------
@@ -58,8 +59,9 @@ static DWORD pipe_time_left( ULONGLONG qwStart, int ms )
             | _kw_: ot4xb_pipe_listen, Function
    }}*/
 /*{{|desc: Creates one instance of a named pipe server. An instance serves one client at a time: create as
-      many as clients at once, all with the same name. Clients of other computers are refused, and the
-      permissions are the default ones of Windows for the user of the server.
+      many as clients at once, all with the same name. Clients of other computers are refused. Any user of this
+      computer may connect, read and write, as with a socket on the loopback address, but only the user of the
+      server, the system and the administrators may create instances of the pipe.
     | params:
     - `name` LPSTR - Whole name of the pipe, such as `\\.\pipe\name`.
     - `cbBuffer` DWORD - Size in bytes of each of the two buffers of the instance, the one to read and the
@@ -71,9 +73,24 @@ static DWORD pipe_time_left( ULONGLONG qwStart, int ms )
       ot4xb_pipe_close(). }}*/
 OT4XB_API HANDLE __cdecl ot4xb_pipe_listen( LPSTR name, DWORD cbBuffer, BOOL bFirst )
 {
-   return CreateNamedPipeA( name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | ( bFirst ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0 ),
-                            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                            PIPE_UNLIMITED_INSTANCES, cbBuffer, cbBuffer, 0, 0 );
+   // The owner, the system and the administrators, everything. Everyone else may connect, read and write, which
+   // is all a client does: not create instances, which is how a program would pass for the server.
+   SECURITY_ATTRIBUTES sa = { sizeof( SECURITY_ATTRIBUTES ), 0, FALSE };
+   HANDLE h      = INVALID_HANDLE_VALUE;
+   DWORD  dwError = 0;
+
+   if( !ConvertStringSecurityDescriptorToSecurityDescriptorA( "D:(A;;GA;;;OW)(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;WD)",
+                                                              SDDL_REVISION_1, &sa.lpSecurityDescriptor, 0 ) )
+   {
+      return INVALID_HANDLE_VALUE;
+   }
+   h = CreateNamedPipeA( name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | ( bFirst ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0 ),
+                         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                         PIPE_UNLIMITED_INSTANCES, cbBuffer, cbBuffer, 0, &sa );
+   dwError = GetLastError();
+   LocalFree( sa.lpSecurityDescriptor );
+   SetLastError( dwError );
+   return h;
 }
 /*{{end-c-function}}*/
 // -----------------------------------------------------------------------------------------------------------------
